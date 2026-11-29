@@ -1,0 +1,156 @@
+id: US-342
+title: 隐患分类与法规符合性扫描
+task_type: review
+domain_cell: mfg
+priority: P0
+clearance: L2
+window: mfg-lowpeak
+version: 1
+checkpoint: step-level(per_factory)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - mfg
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    hazard_ledger_uri:
+      type: string
+      format: uri
+    regulation_db_version:
+      type: string
+    factory:
+      type: string
+    risk_matrix_ref:
+      type: string
+    regulation_freshness_guard:
+      type: boolean
+      default: true
+  required:
+  - project_space
+  - domain_cell
+  - hazard_ledger_uri
+  - regulation_db_version
+  - factory
+  - risk_matrix_ref
+  additionalProperties: true
+context_refs:
+- snapshot:${hazard_ledger_uri}
+- mcp:reg#search
+- mcp:ehs#get_hazard
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - hazards
+  - regulations
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - hazard-classification.xlsx
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: hazard_classification
+  fan_out: factories
+  inputs:
+    hazards: s1.hazards
+    regs: s1.regulations
+    matrix: ${risk_matrix_ref}
+    freshness: ${regulation_freshness_guard}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - hazard-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - hazard-classification.xlsx
+    prompt: 机械/电气/消防/危化/职业健康分类与等级；法规过期暂停结论
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - hazard-classification.xlsx
+    - hazard-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+- kind: file_sync
+  path_prefix: u/US-342
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - im
+  - inapp

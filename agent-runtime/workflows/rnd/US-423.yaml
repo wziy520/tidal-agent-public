@@ -1,0 +1,93 @@
+id: US-423
+title: 崩溃 dump 解析与归因（固件）
+task_type: data
+priority: P1
+params_schema:
+  dump_uris:
+    type: list[s3_uri]
+    min: 1
+    max: 5000
+  symbol_ref:
+    type: ArtifactRef
+  cluster_threshold:
+    type: float
+    default: 0.85
+context_refs:
+- mcp://M-10/crash-platform/dumps?uris=${dump_uris}&meta_only=true
+- mcp://M-03/artifacts/symbols?uri=${symbol_ref}
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - dump_meta
+  - symbols
+  retry: 2
+  ckpt: false
+  in:
+    dump_uris: ${dump_uris}
+    symbol_ref: ${symbol_ref}
+- id: s2
+  type: crash_cluster
+  uses: domain.crash_cluster
+  out:
+  - clusters_json
+  - symbol_missing
+  retry: 1
+  ckpt: per dump shard
+  args:
+    mode: firmware
+  needs:
+  - s1
+  in:
+    dump_meta: ${dump_meta}
+    symbols: ${symbols}
+    cluster_threshold: ${cluster_threshold}
+- id: s3
+  type: llm_infer
+  uses: common.llm_infer
+  needs:
+  - s2
+  out:
+  - rootcause_md
+  retry: 2
+  ckpt: true
+  in:
+    clusters_json: ${clusters_json}
+    prompt: 基于上游输入生成 rootcause_md；仅引用给定材料，禁止臆造数据。
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s2
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    clusters_json: ${clusters_json}
+    symbol_missing: ${symbol_missing}
+    rootcause_md: ${rootcause_md}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L2
+domains:
+- firmware
+checkpoint: 按 dump 分片检查点；符号不匹配批次标「符号缺失」不出错误栈

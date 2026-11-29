@@ -1,0 +1,96 @@
+id: US-217
+title: 月度管理报表勾稽与差异分析
+task_type: data
+domain_cell: periodic
+priority: P1
+clearance: L2
+window: periodic-window
+version: 2
+checkpoint: step-level(per_run)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+    domain_cell:
+      type: string
+    rules:
+      type: array
+      items:
+        type: string
+    doc_kind:
+      type: string
+    scope:
+      type: string
+    materiality_threshold:
+      type: number
+  additionalProperties: true
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - management-report.json
+  checkpoint: true
+  retry: 2
+  type: data_query
+  inputs:
+    sql: SELECT account_code, account_name, period, amount FROM finance.management_report WHERE period = date_trunc('month', current_date) ORDER BY account_code
+    max_rows: 3000
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - ledger-balances.json
+  checkpoint: true
+  retry: 2
+  type: data_query
+  inputs:
+    sql: SELECT account_code, account_name, period, amount FROM finance.ledger_balances WHERE period = date_trunc('month', current_date) ORDER BY account_code
+    max_rows: 3000
+- id: s3
+  depends_on:
+  - s1
+  - s2
+  outputs:
+  - reconciliation-diff.json
+  - diff-analysis.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    prompt: 对 ${s1.row_count} 条管理报表科目与 ${s2.row_count} 条总账余额做逐项勾稽，计算差异金额与占比，按重要性阈值标注异常并给出差异原因分析。
+    artifacts:
+    - management-report.json
+    - ledger-balances.json
+    temperature: 0.0
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - reconciliation-diff.json
+    - diff-analysis.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+- kind: file_sync
+  path_prefix: periodic/US-217
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

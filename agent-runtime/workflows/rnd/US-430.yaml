@@ -1,0 +1,131 @@
+id: US-430
+title: 安全扫描与代码审查（域内云服务）
+task_type: review
+priority: P1
+params_schema:
+  repo:
+    type: RepoRef
+  scanners:
+    type: list[enum]
+    default:
+    - sast
+    - sca
+    - config_baseline
+  base_image:
+    type: str
+  generate_patch:
+    type: bool
+    default: true
+context_refs:
+- mcp://M-01/git/repos/${repo.url}?ref=${repo.ref}&ro=true
+- mcp://M-03/artifacts/dependencies?repo=${repo.url}
+- mcp://M-16/compliance/vuln-db?version=latest
+steps:
+- id: s1
+  type: git_clone
+  uses: common.git_clone
+  out:
+  - workspace
+  retry: 2
+  ckpt: false
+  in:
+    repo: ${repo}
+- id: s2
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - deps
+  - vuln_db
+  retry: 2
+  ckpt: false
+  needs:
+  - s1
+  in:
+    repo: ${repo}
+- id: s3
+  type: sast_triage
+  uses: domain.sast_triage
+  needs:
+  - s1
+  - s2
+  out:
+  - findings_jsonl
+  retry: 1
+  ckpt: per scanner
+  in:
+    workspace: ${workspace}
+    deps: ${deps}
+    vuln_db: ${vuln_db}
+    scanners: ${scanners}
+- id: s4
+  type: code_run
+  uses: common.code_run
+  needs:
+  - s3
+  out:
+  - fix_patches
+  - verify_log
+  retry: 1
+  ckpt: true
+  in:
+    findings_jsonl: ${findings_jsonl}
+    generate_patch: ${generate_patch}
+    command:
+    - python
+    - -m
+    - tidal_tools.sast_triage
+    timeout_s: 600
+- id: s5
+  type: approval_gate
+  uses: common.approval_gate
+  needs:
+  - s4
+  out:
+  - approval_token
+  retry: 0
+  ckpt: false
+  in:
+    fix_patches: ${fix_patches}
+    approvers:
+    - role:domain-owner
+    - role:security-officer
+    action: US-430-release
+    policy: two_party
+- id: s6
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s4
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    findings_jsonl: ${findings_jsonl}
+    fix_patches: ${fix_patches}
+    verify_log: ${verify_log}
+- id: s7
+  type: notify
+  uses: common.notify
+  needs:
+  - s6
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+- git_push
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - gate.blocked
+  channels:
+  - im
+  - inapp
+clearance: L2
+domains:
+- software
+checkpoint: 按仓库检查点；密钥只留指纹与行号；patch 应用后须可编译且不引入新告警

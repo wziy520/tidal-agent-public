@@ -1,0 +1,48 @@
+{{- if .Values.migration.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: tidal-migrate
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" "tidal-migrate") | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-5"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: {{ .Values.migration.backoffLimit }}
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        {{- include "tidal.selectorLabels" (dict "root" $ "name" "tidal-migrate") | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      serviceAccountName: tidal-apiserver
+      securityContext:
+        {{- toYaml .Values.global.podSecurityContext | nindent 8 }}
+      imagePullSecrets:
+        {{- range .Values.global.imagePullSecrets }}
+        - name: {{ . }}
+        {{- end }}
+      containers:
+        - name: migrate
+          image: {{ include "tidal.image" (dict "root" $ "image" .Values.migration.image "fallback" .Values.images.apiserver) }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          command: ["alembic", "upgrade", "heads"]
+          envFrom:
+            - configMapRef:
+                name: tidal-config
+          env:
+            - name: TIDAL_PG_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.existingSecret }}
+                  key: pg-dsn
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {cpu: "1", memory: 1Gi}
+          securityContext:
+            {{- toYaml .Values.global.containerSecurityContext | nindent 12 }}
+{{- end }}

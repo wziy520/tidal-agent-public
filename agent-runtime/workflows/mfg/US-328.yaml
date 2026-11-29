@@ -1,0 +1,159 @@
+id: US-328
+title: 电路图/备件目录与 BOM 一致性核对
+task_type: data
+domain_cell: rnd
+priority: P1
+clearance: L2
+window: rnd-default
+version: 1
+checkpoint: step-level(per_model)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - rnd
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    bom_uri:
+      type: string
+      format: uri
+    spare_catalog_uri:
+      type: string
+      format: uri
+    drawing_index_uri:
+      type: string
+      format: uri
+    model_filter:
+      type: array
+      items:
+        type: string
+    safety_part_tag_ref:
+      type: string
+  required:
+  - project_space
+  - domain_cell
+  - bom_uri
+  - spare_catalog_uri
+  - drawing_index_uri
+  additionalProperties: true
+context_refs:
+- snapshot:${bom_uri}
+- snapshot:${spare_catalog_uri}
+- snapshot:${drawing_index_uri}
+- mcp:plm#get_bom
+- mcp:spare#get_catalog
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - bom
+  - catalog
+  - drawings
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - bom-spare-gap.xlsx
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: bom_consistency_check
+  fan_out: model_filter
+  inputs:
+    bom: s1.bom
+    catalog: s1.catalog
+    drawings: s1.drawings
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - gap-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - bom-spare-gap.xlsx
+    prompt: 安全件标需售后工程确认；停产备件标替代与生效车型
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - bom-spare-gap.xlsx
+    - gap-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+- kind: file_sync
+  path_prefix: u/US-328
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

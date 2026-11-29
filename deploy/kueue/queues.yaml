@@ -1,0 +1,102 @@
+# TidalAgent Kueue queue topology for the multi-node scale verification.
+#
+# Cohort `tidal` is a logical grouping (Kueue cohorts are cohort *names*, not
+# objects): tidal-cq is the Agent batch pool (nominal 4 CPU, may lend up to
+# 3 CPU), tidal-borrow-cq models a second tenant that owns 1 CPU and may
+# borrow up to 3 CPU from the cohort when tidal-cq is idle.
+#
+# stopPolicy is switched at runtime by the load driver (None <-> HoldAndDrain)
+# to verify the "tide window close" behaviour: no new admissions + graceful
+# eviction of admitted workloads, followed by re-admission on window reopen.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tidal-kueue
+  labels:
+    app.kubernetes.io/part-of: tidal-agent
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tidal-borrow
+  labels:
+    tidal.io/borrow: "true"
+---
+apiVersion: kueue.x-k8s.io/v1beta1
+kind: ResourceFlavor
+metadata:
+  name: tidal-default
+spec:
+  nodeLabels:
+    tidal.io/agent-allowed: "true"
+---
+apiVersion: kueue.x-k8s.io/v1beta1
+kind: ClusterQueue
+metadata:
+  name: tidal-cq
+spec:
+  namespaceSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: tidal-agent
+  cohort: tidal
+  queueingStrategy: BestEffortFIFO
+  stopPolicy: None
+  preemption:
+    withinClusterQueue: LowerPriority
+  resourceGroups:
+    - coveredResources: ["cpu", "memory", "pods", "ephemeral-storage"]
+      flavors:
+        - name: tidal-default
+          resources:
+            - name: cpu
+              nominalQuota: "4"
+              borrowingLimit: "0"
+              lendingLimit: "3"
+            - name: memory
+              nominalQuota: "8Gi"
+            - name: pods
+              nominalQuota: "200"
+            - name: ephemeral-storage
+              nominalQuota: "20Gi"
+---
+apiVersion: kueue.x-k8s.io/v1beta1
+kind: ClusterQueue
+metadata:
+  name: tidal-borrow-cq
+spec:
+  namespaceSelector:
+    matchLabels:
+      tidal.io/borrow: "true"
+  cohort: tidal
+  queueingStrategy: BestEffortFIFO
+  stopPolicy: None
+  resourceGroups:
+    - coveredResources: ["cpu", "memory", "pods", "ephemeral-storage"]
+      flavors:
+        - name: tidal-default
+          resources:
+            - name: cpu
+              nominalQuota: "1"
+              borrowingLimit: "3"
+            - name: memory
+              nominalQuota: "2Gi"
+            - name: pods
+              nominalQuota: "50"
+            - name: ephemeral-storage
+              nominalQuota: "4Gi"
+---
+apiVersion: kueue.x-k8s.io/v1beta1
+kind: LocalQueue
+metadata:
+  name: tidal-lq
+  namespace: tidal-kueue
+spec:
+  clusterQueue: tidal-cq
+---
+apiVersion: kueue.x-k8s.io/v1beta1
+kind: LocalQueue
+metadata:
+  name: tidal-borrow-lq
+  namespace: tidal-borrow
+spec:
+  clusterQueue: tidal-borrow-cq

@@ -1,0 +1,95 @@
+id: US-439
+title: MTF 测试数据批量分析
+task_type: data
+priority: P1
+params_schema:
+  test_data_uri:
+    type: s3_uri
+  batch_ids:
+    type: list[str]
+    max: 100
+  metrics:
+    type: list[enum]
+    default:
+    - mtf50
+    - distortion
+    - veiling_glare
+  consistency_threshold:
+    type: float
+    default: 0.05
+context_refs:
+- mcp://M-19/test-data/optical?uri=${test_data_uri}&meta_only=true
+- mcp://M-04/plm/supplier-batches?ids=${batch_ids}&mask_price=true
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - measurement_rows
+  - batch_meta
+  retry: 2
+  ckpt: false
+  in:
+    test_data_uri: ${test_data_uri}
+    batch_ids: ${batch_ids}
+- id: s2
+  type: optical_mtf_analysis
+  uses: domain.optical_mtf_analysis
+  out:
+  - mtf_stats_json
+  - anomaly_batches
+  retry: 1
+  ckpt: per batch
+  needs:
+  - s1
+  in:
+    measurement_rows: ${measurement_rows}
+    metrics: ${metrics}
+- id: s3
+  type: code_run
+  uses: domain.optical_yield
+  needs:
+  - s2
+  out:
+  - yield_report_md
+  - cpk_json
+  retry: 1
+  ckpt: true
+  in:
+    mtf_stats_json: ${mtf_stats_json}
+    consistency_threshold: ${consistency_threshold}
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    yield_report_md: ${yield_report_md}
+    cpk_json: ${cpk_json}
+    anomaly_batches: ${anomaly_batches}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L2
+domains:
+- hardware
+checkpoint: 按批次检查点；产物按 L2 管控，屏蔽供应商价格

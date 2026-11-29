@@ -1,0 +1,162 @@
+id: US-365
+title: 项目周报与 Gate 材料自动汇总
+task_type: doc
+domain_cell: corp
+priority: P1
+clearance: L3
+window: corp-window
+version: 1
+checkpoint: step-level(per_project)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - corp
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    project_weekly_reports_uri:
+      type: string
+      format: uri
+    qms_ref:
+      type: string
+    plm_ref:
+      type: string
+    bu_id:
+      type: string
+    report_period:
+      type: string
+    auto_submit:
+      type: boolean
+      default: false
+  required:
+  - project_space
+  - domain_cell
+  - project_weekly_reports_uri
+  - qms_ref
+  - plm_ref
+  - bu_id
+  - report_period
+  additionalProperties: true
+context_refs:
+- snapshot:${project_weekly_reports_uri}
+- mcp:pmo#get_milestones
+- mcp:qms#get_issues
+- mcp:plm#get_deliverables
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - weekly
+  - qms
+  - plm
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - weekly-report.pptx
+  - gate-pack.md
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: pmo_reporting
+  fan_out: projects
+  inputs:
+    mode: weekly
+    weekly: s1.weekly
+    qms: s1.qms
+    plm: s1.plm
+    bu: ${bu_id}
+    period: ${report_period}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - report-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - gate-pack.md
+    prompt: 统一口径进度/质量/成本/风险四页；完成定义不同按集团口径重算并标差异；需项目经理确认
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - weekly-report.pptx
+    - gate-pack.md
+    - report-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

@@ -1,0 +1,162 @@
+id: US-364
+title: 车型项目里程碑风险扫描
+task_type: review
+domain_cell: corp
+priority: P0
+clearance: L3
+window: corp-window
+version: 1
+checkpoint: step-level(per_project)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - corp
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    project_portfolio_uri:
+      type: string
+      format: uri
+    gate_model:
+      type: string
+      enum:
+      - G0-G8
+      default: G0-G8
+    dependency_ref:
+      type: string
+    top_n:
+      type: integer
+      default: 20
+    cross_bu_view:
+      type: string
+      enum:
+      - own_bu
+      - group_aggregate
+      default: own_bu
+  required:
+  - project_space
+  - domain_cell
+  - project_portfolio_uri
+  - dependency_ref
+  additionalProperties: true
+context_refs:
+- snapshot:${project_portfolio_uri}
+- mcp:pmo#get_milestones
+- mcp:plm#get_deliverables
+- mcp:qms#get_issues
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - projects
+  - dependencies
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+    view: ${cross_bu_view}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - program-risk.xlsx
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: pmo_reporting
+  fan_out: projects
+  inputs:
+    mode: risk
+    projects: s1.projects
+    deps: s1.dependencies
+    gate_model: ${gate_model}
+    top_n: ${top_n}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - risk-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - program-risk.xlsx
+    prompt: 进度偏差/逾期交付物/依赖阻塞；关键路径延迟>5 天标高危并给追赶建议；跨部仅聚合
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - program-risk.xlsx
+    - risk-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - im
+  - inapp

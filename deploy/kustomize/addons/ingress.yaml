@@ -1,0 +1,20 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: tidal-ingress
+  namespace: tidal-system
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-body-size: "32m"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: tidal.example.internal
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend: {service: {name: tidal-apiserver, port: {number: 8000}}}
+          - path: /
+            pathType: Prefix
+            backend: {service: {name: tidal-console, port: {number: 80}}}

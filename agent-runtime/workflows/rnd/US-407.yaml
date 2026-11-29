@@ -1,0 +1,105 @@
+id: US-407
+title: 算法代码域内 review（权重与数据不出域）
+task_type: review
+priority: P0
+params_schema:
+  mr_ref:
+    type: MrRef
+  max_files:
+    type: int
+    default: 200
+  severity:
+    type: enum
+    default: major
+  weight_paths:
+    type: list[str]
+    max: 100
+context_refs:
+- mcp://M-01/git/mr/${mr_ref.repo}/${mr_ref.mr_id}/diff?ro=true
+- mcp://M-07/model-registry/metadata?by_path=true
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - mr_diff
+  - changed_files
+  retry: 2
+  ckpt: false
+  in:
+    mr_ref: ${mr_ref}
+- id: s2
+  type: code_run
+  uses: domain.weight_path_guard
+  needs:
+  - s1
+  out:
+  - path_audit
+  retry: 1
+  ckpt: true
+  in:
+    changed_files: ${changed_files}
+    weight_paths: ${weight_paths}
+- id: s3
+  type: algo_mr_review
+  uses: domain.algo_mr_review
+  needs:
+  - s1
+  - s2
+  out:
+  - findings_jsonl
+  retry: 1
+  ckpt: per file
+  in:
+    mr_diff: ${mr_diff}
+    max_files: ${max_files}
+- id: s4
+  type: llm_infer
+  uses: common.llm_infer
+  needs:
+  - s3
+  out:
+  - review_md
+  retry: 2
+  ckpt: true
+  in:
+    findings_jsonl: ${findings_jsonl}
+    prompt: 基于上游输入生成 review_md；仅引用给定材料，禁止臆造数据。
+- id: s5
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s4
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    findings_jsonl: ${findings_jsonl}
+    review_md: ${review_md}
+    path_audit: ${path_audit}
+- id: s6
+  type: notify
+  uses: common.notify
+  needs:
+  - s5
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+- git_push
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - gate.blocked
+  channels:
+  - im
+  - inapp
+clearance: L3
+domains:
+- algorithm
+checkpoint: 按文件检查点；日志只有路径/哈希，不出现权重字节；模型只收必要片段

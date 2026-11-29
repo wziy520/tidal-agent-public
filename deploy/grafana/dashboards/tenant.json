@@ -1,0 +1,49 @@
+{
+  "uid": "tidal-tenant",
+  "title": "TidalAgent / 03 租户",
+  "schemaVersion": 39,
+  "refresh": "60s",
+  "time": {"from": "now-7d", "to": "now"},
+  "tags": ["tidal", "tenant"],
+  "templating": {
+    "list": [
+      {"name": "cluster", "type": "query", "query": "label_values(up, cluster)", "datasource": {"type": "prometheus", "uid": "tidal-prometheus"}},
+      {"name": "tenant", "type": "query", "query": "label_values(tidal_tenant_quota_limit, tenant)", "datasource": {"type": "prometheus", "uid": "tidal-prometheus"}},
+      {"name": "window", "type": "custom", "options": [{"text": "7d", "value": "7d"}, {"text": "30d", "value": "30d"}, {"text": "90d", "value": "90d"}]}
+    ]
+  },
+  "panels": [
+    {"id": 1, "title": "并发使用 / 上限", "type": "gauge", "datasource": {"type": "prometheus", "uid": "tidal-prometheus"}, "targets": [
+      {"refId": "A", "expr": "tidal_tenant_quota_used{resource=\"concurrent\"} / clamp_min(tidal_tenant_quota_limit{resource=\"concurrent\"}, 1)", "legendFormat": "{{tenant}}"}
+    ]},
+    {"id": 2, "title": "今日 CPU·h / token 与预测耗尽", "type": "timeseries", "datasource": {"type": "prometheus", "uid": "tidal-prometheus"}, "targets": [
+      {"refId": "A", "expr": "tidal_tenant_quota_used{resource=\"cpu_hours\"}", "legendFormat": "cpu_hours"},
+      {"refId": "B", "expr": "predict_linear(tidal_tenant_quota_used{resource=\"cpu_hours\"}[6h], 6*3600)", "legendFormat": "cpu_hours forecast"},
+      {"refId": "C", "expr": "tidal_tenant_quota_used{resource=\"tokens\"}", "legendFormat": "tokens"},
+      {"refId": "D", "expr": "tidal_tenant_quota_limit{resource=\"tokens\"}", "legendFormat": "tokens limit"}
+    ]},
+    {"id": 3, "title": "我的任务：运行/排队/完成/失败", "type": "timeseries", "datasource": {"type": "prometheus", "uid": "tidal-prometheus"}, "targets": [
+      {"refId": "A", "expr": "sum by (state) (tidal_tasks_total{tenant=\"$tenant\"})", "legendFormat": "{{state}}"}
+    ]},
+    {"id": 4, "title": "成功率 / 一次通过率 / 人工接管率", "type": "stat", "datasource": {"type": "prometheus", "uid": "tidal-prometheus"}, "targets": [
+      {"refId": "A", "expr": "sum(rate(tidal_tasks_total{tenant=\"$tenant\",state=\"SUCCEEDED\"}[1d])) / clamp_min(sum(rate(tidal_tasks_total{tenant=\"$tenant\"}[1d])), 1)", "legendFormat": "success rate"},
+      {"refId": "B", "expr": "sum(rate(tidal_tasks_total{tenant=\"$tenant\",attempt=\"1\",state=\"SUCCEEDED\"}[1d])) / clamp_min(sum(rate(tidal_tasks_total{tenant=\"$tenant\",state=\"SUCCEEDED\"}[1d])), 1)", "legendFormat": "first-pass"},
+      {"refId": "C", "expr": "sum(rate(tidal_tasks_total{tenant=\"$tenant\",manual_takeover=\"true\"}[1d])) / clamp_min(sum(rate(tidal_tasks_total{tenant=\"$tenant\"}[1d])), 1)", "legendFormat": "manual"}
+    ]},
+    {"id": 5, "title": "任务时长 p50/p95 与排队 p95", "type": "timeseries", "datasource": {"type": "prometheus", "uid": "tidal-prometheus"}, "targets": [
+      {"refId": "A", "expr": "histogram_quantile(0.50, sum by (le) (rate(tidal_task_duration_seconds_bucket{tenant=\"$tenant\"}[1h])))", "legendFormat": "duration p50"},
+      {"refId": "B", "expr": "histogram_quantile(0.95, sum by (le) (rate(tidal_task_duration_seconds_bucket{tenant=\"$tenant\"}[1h])))", "legendFormat": "duration p95"},
+      {"refId": "C", "expr": "histogram_quantile(0.95, sum by (le) (rate(tidal_queue_wait_seconds_bucket{tenant=\"$tenant\"}[1h])))", "legendFormat": "queue p95"}
+    ]},
+    {"id": 6, "title": "DRF 实得 vs 应得份额", "type": "timeseries", "datasource": {"type": "prometheus", "uid": "tidal-prometheus"}, "targets": [
+      {"refId": "A", "expr": "tidal_tenant_drf_share{tenant=\"$tenant\"} / clamp_min(tidal_tenant_drf_entitlement{tenant=\"$tenant\"}, 0.0001)", "legendFormat": "share ratio"},
+      {"refId": "B", "expr": "tidal_tenant_drf_share{tenant=\"$tenant\"}", "legendFormat": "share"},
+      {"refId": "C", "expr": "tidal_tenant_drf_entitlement{tenant=\"$tenant\"}", "legendFormat": "entitlement"}
+    ]},
+    {"id": 7, "title": "异常：外联被拒 / 沙箱拦截 / 凭据刷新失败", "type": "timeseries", "datasource": {"type": "prometheus", "uid": "tidal-prometheus"}, "targets": [
+      {"refId": "A", "expr": "sum(rate(tidal_egress_denied_total{tenant=\"$tenant\"}[1h]))", "legendFormat": "egress denied"},
+      {"refId": "B", "expr": "sum(rate(tidal_sandbox_violation_total{tenant=\"$tenant\"}[1h]))", "legendFormat": "sandbox violations"},
+      {"refId": "C", "expr": "sum(rate(tidal_credential_refresh_total{tenant=\"$tenant\",result=\"failed\"}[1h]))", "legendFormat": "credential failures"}
+    ]}
+  ]
+}

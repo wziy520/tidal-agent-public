@@ -1,0 +1,355 @@
+/* 潮汐大盘：窗口状态、headroom 仪表、KPI、裕量条与吞吐。 */
+
+.dashboard-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.dashboard-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ta-text-secondary);
+  font-size: 12px;
+}
+
+.dashboard-window-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.dashboard-window-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--ta-primary);
+  opacity: 0.8;
+}
+
+.dashboard-window-card .ant-card-body {
+  display: flex;
+  flex-direction: column;
+  height: calc(100% - 46px);
+}
+
+.tide-level {
+  position: relative;
+  height: 34px;
+  overflow: hidden;
+  border-radius: var(--ta-radius);
+  background: var(--ta-sunken);
+}
+
+.tide-level__wave {
+  position: absolute;
+  inset: 12px -20% auto;
+  height: 44px;
+  border-radius: 45%;
+  background: #cfe9ee;
+  transform: rotate(-4deg);
+}
+
+.tide-level[data-state='OPEN'] .tide-level__wave {
+  inset-block-start: 2px;
+  background: #ccefdc;
+}
+
+.tide-level[data-state='DRAINING'] .tide-level__wave {
+  inset-block-start: 14px;
+  background: #f8e3c8;
+}
+
+.tide-level[data-state='CLOSED'] .tide-level__wave {
+  inset-block-start: 26px;
+  background: #dfe8eb;
+}
+
+.tide-level__label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding-inline: 10px;
+  color: var(--ta-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.window-stages {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.window-stages li {
+  padding: 7px 8px;
+  border-top: 3px solid #d9e3e6;
+  color: var(--ta-text-tertiary);
+  font-size: 11px;
+  line-height: 1.4;
+  background: var(--ta-sunken);
+}
+
+.window-stages li:first-child {
+  border-radius: var(--ta-radius) 0 0 var(--ta-radius);
+}
+
+.window-stages li:last-child {
+  border-radius: 0 var(--ta-radius) var(--ta-radius) 0;
+}
+
+.window-stages li[aria-current='step'] {
+  border-top-color: var(--ta-primary);
+  color: var(--ta-primary-strong);
+  font-weight: 600;
+  background: var(--ta-primary-soft);
+}
+
+.window-facts {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0 0;
+  color: var(--ta-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.window-facts span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Headroom 自绘仪表。 */
+.headroom-dial {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.headroom-dial svg {
+  display: block;
+  width: 100%;
+  max-width: 300px;
+  height: auto;
+}
+
+.headroom-dial__value {
+  font-size: 34px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  fill: var(--ta-text);
+}
+
+.headroom-dial__unit {
+  font-size: 12px;
+  fill: var(--ta-text-secondary);
+}
+
+.headroom-dial__tick {
+  font-family: var(--ta-font-mono);
+  font-size: 10px;
+  fill: var(--ta-text-tertiary);
+}
+
+.headroom-dial__caption {
+  font-size: 11px;
+  fill: var(--ta-text-tertiary);
+}
+
+.headroom-dial__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.headroom-rule {
+  margin: 10px 0 0;
+  color: var(--ta-text-secondary);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.headroom-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 6px;
+  color: var(--ta-text-tertiary);
+  font-size: 11px;
+}
+
+/* KPI 卡。 */
+.dashboard-kpi-card {
+  border-top: 3px solid var(--ta-primary);
+}
+
+.dashboard-kpi-card .ant-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 108px;
+}
+
+.dashboard-kpi-card .ant-statistic-content {
+  font-size: 24px;
+}
+
+.kpi-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.kpi-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  color: var(--ta-primary-strong);
+  background: var(--ta-primary-soft);
+  font-size: 12px;
+}
+
+.dashboard-kpi-card--running {
+  border-top-color: var(--ta-accent);
+}
+
+.dashboard-kpi-card--admitted {
+  border-top-color: var(--ta-success);
+}
+
+.dashboard-kpi-card--completed {
+  border-top-color: var(--ta-primary-strong);
+}
+
+.kpi-sub {
+  min-height: 18px;
+  color: var(--ta-text-secondary);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+/* 信号裕量条。 */
+.margin-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 10px;
+  border-radius: var(--ta-radius);
+  cursor: pointer;
+  transition: background var(--ta-motion-fast) var(--ta-ease);
+}
+
+.margin-row:hover,
+.margin-row:focus-visible {
+  background: var(--ta-sunken);
+}
+
+.margin-row--short {
+  background: #fff7e6;
+  box-shadow: inset 3px 0 0 var(--ta-warning);
+}
+
+.margin-row__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.margin-row__value {
+  color: var(--ta-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.margin-bar-track {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--ta-sunken);
+}
+
+.margin-bar-fill {
+  height: 100%;
+  border-radius: inherit;
+  transition: width var(--ta-motion-slow) var(--ta-ease);
+}
+
+.margin-row__raw {
+  color: var(--ta-text-tertiary);
+  font-family: var(--ta-font-mono);
+  font-size: 11px;
+}
+
+/* 图表外壳与图例。 */
+.chart-shell {
+  min-width: 0;
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 8px;
+  color: var(--ta-text-secondary);
+  font-size: 11px;
+}
+
+.chart-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chart-legend__swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 10fr) minmax(0, 14fr);
+  gap: 16px;
+}
+
+.dashboard-grid > * {
+  min-width: 0;
+}
+
+@media (max-width: 1200px) {
+  .dashboard-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+  .window-stages {
+    grid-template-columns: 1fr;
+  }
+
+  .window-stages li {
+    border-radius: var(--ta-radius) !important;
+    border-top-width: 2px;
+    border-left: 3px solid #d9e3e6;
+  }
+
+  .window-stages li[aria-current='step'] {
+    border-left-color: var(--ta-primary);
+  }
+}

@@ -1,0 +1,67 @@
+{{- if and .Values.backup.enabled .Values.postgresql.ha.enabled .Values.backup.walArchiveCheck.enabled }}
+{{- $check := .Values.backup.walArchiveCheck }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tidal-wal-archive-check
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" "tidal-wal-archive-check") | nindent 4 }}
+    tidal.io/role: backup
+data:
+  check.sh: |
+    #!/bin/sh
+    set -eu
+    lag="$(psql "$TIDAL_PG_DSN" -tAc \
+      "SELECT COALESCE(EXTRACT(EPOCH FROM now() - last_archived_time), 0)::int FROM pg_stat_archiver")"
+    echo "wal_archive_lag_seconds ${lag}"
+    if [ "${lag}" -gt "${TIDAL_WAL_MAX_LAG_SECONDS}" ]; then
+      echo "WAL archive lag ${lag}s exceeds ${TIDAL_WAL_MAX_LAG_SECONDS}s" >&2
+      exit 1
+    fi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: tidal-wal-archive-check
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" "tidal-wal-archive-check") | nindent 4 }}
+    tidal.io/role: backup
+spec:
+  schedule: {{ $check.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext:
+            {{- toYaml .Values.global.podSecurityContext | nindent 12 }}
+          containers:
+            - name: wal-archive-check
+              image: {{ $check.image }}
+              command: ["/bin/sh", "/opt/tidal/check.sh"]
+              env:
+                - name: TIDAL_PG_DSN
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ .Values.secrets.existingSecret }}
+                      key: pg-dsn
+                - name: TIDAL_WAL_MAX_LAG_SECONDS
+                  value: {{ $check.maxLagSeconds | quote }}
+              securityContext:
+                {{- toYaml .Values.global.containerSecurityContext | nindent 16 }}
+              volumeMounts:
+                - name: check
+                  mountPath: /opt/tidal
+                  readOnly: true
+          volumes:
+            - name: check
+              configMap:
+                name: tidal-wal-archive-check
+                defaultMode: 0555
+{{- end }}

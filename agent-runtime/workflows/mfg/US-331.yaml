@@ -1,0 +1,177 @@
+id: US-331
+title: DRC/DFT 检查报告分级与测试向量审查
+task_type: review
+domain_cell: semi
+priority: P1
+clearance: L4
+window: semi-window
+version: 1
+checkpoint: step-level(per_report)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - semi
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    drc_report_uri:
+      type: string
+      format: uri
+    vector_list_uri:
+      type: string
+      format: uri
+    waiver_db_ref:
+      type: string
+    severity_map:
+      type: object
+    top_n:
+      type: integer
+      default: 30
+    receive_gds:
+      type: boolean
+      default: false
+  required:
+  - project_space
+  - domain_cell
+  - drc_report_uri
+  - vector_list_uri
+  - waiver_db_ref
+  - severity_map
+  additionalProperties: false
+context_refs:
+- snapshot:${drc_report_uri}
+- snapshot:${vector_list_uri}
+- mcp:eda#get_report
+- mcp:waiver#get_records
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - drc
+  - vectors
+  - waivers
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - drc-triage.md
+  - vector-review.csv
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: drc_dft_triage
+  inputs:
+    drc: s1.drc
+    vectors: s1.vectors
+    waivers: s1.waivers
+    top_n: ${top_n}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - triage-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - drc-triage.md
+    - vector-review.csv
+    prompt: 按规则/区域/严重度聚合 Top30；已知 waiver 归已豁免；不生成 GDS/网表
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - drc-triage.md
+    - vector-review.csv
+    - triage-notes.md
+- id: s4b
+  depends_on:
+  - s4
+  outputs:
+  - approval_record
+  checkpoint: true
+  retry: 2
+  type: approval_gate
+  inputs:
+    policy: four_eyes
+    action: US-331-classified-release
+    approvers:
+    - role:domain-owner
+    - role:security-officer
+    note: L4 涉密产物：双人审批后方可发布
+- id: s5
+  depends_on:
+  - s4b
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - task.preempted
+  channels:
+  - inapp

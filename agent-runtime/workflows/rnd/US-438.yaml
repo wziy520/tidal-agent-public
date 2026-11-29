@@ -1,0 +1,89 @@
+id: US-438
+title: 热仿真结果汇总与裕量报告
+task_type: code_eval
+priority: P2
+params_schema:
+  working_conditions:
+    type: list[ThermalCase]
+    min: 1
+    max: 64
+  cad_ref:
+    type: CadRef
+  junction_limit_c:
+    type: float
+context_refs:
+- mcp://M-05/sim/thermal?project=${cad_ref}
+- mcp://M-04/plm/cad-exports/${cad_ref}?ro=true
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - case_inputs
+  retry: 2
+  ckpt: false
+  in:
+    working_conditions: ${working_conditions}
+    cad_ref: ${cad_ref}
+- id: s2
+  type: thermal_sim_review
+  uses: domain.thermal_sim_review
+  out:
+  - thermal_results_jsonl
+  - failure_snapshots
+  retry: 1
+  ckpt: per case
+  needs:
+  - s1
+  in:
+    case_inputs: ${case_inputs}
+    cad_ref: ${cad_ref}
+- id: s3
+  type: code_run
+  uses: domain.thermal_margin
+  needs:
+  - s2
+  out:
+  - summary_md
+  - derating_suggestions
+  retry: 1
+  ckpt: true
+  in:
+    thermal_results_jsonl: ${thermal_results_jsonl}
+    junction_limit_c: ${junction_limit_c}
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    summary_md: ${summary_md}
+    derating_suggestions: ${derating_suggestions}
+    failure_snapshots: ${failure_snapshots}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - gate.blocked
+  channels:
+  - inapp
+clearance: L2
+domains:
+- hardware
+checkpoint: 按工况检查点；仿真失败保留输入快照以便复现

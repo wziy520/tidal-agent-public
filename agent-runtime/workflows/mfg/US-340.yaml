@@ -1,0 +1,168 @@
+id: US-340
+title: 设备故障聚类与 OEE 损失分析
+task_type: data
+domain_cell: mfg
+priority: P0
+clearance: L2
+window: mfg-lowpeak
+version: 1
+checkpoint: step-level(per_workshop)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - mfg
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    eam_workorders_uri:
+      type: string
+      format: uri
+    downtime_uri:
+      type: string
+      format: uri
+    iot_log_uri:
+      type: string
+      format: uri
+    oee_loss_model:
+      type: string
+      enum:
+      - six_loss
+      default: six_loss
+    redact_device_keys:
+      type: boolean
+      default: true
+  required:
+  - project_space
+  - domain_cell
+  - eam_workorders_uri
+  - downtime_uri
+  - iot_log_uri
+  additionalProperties: true
+context_refs:
+- snapshot:${eam_workorders_uri}
+- snapshot:${downtime_uri}
+- snapshot:${iot_log_uri}
+- mcp:eam#get_workorders
+- mcp:iot#get_logs
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - workorders
+  - downtime
+  - iot
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+    redact:
+    - device_keys
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - oee-loss.md
+  - maintenance-priority.csv
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: equipment_oee_analysis
+  fan_out: workshops
+  inputs:
+    wo: s1.workorders
+    downtime: s1.downtime
+    iot: s1.iot
+    loss_model: ${oee_loss_model}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - oee-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - oee-loss.md
+    prompt: Top20 故障、MTBF/MTTR、六大损失；重复故障建议根因而非换件
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - oee-loss.md
+    - maintenance-priority.csv
+    - oee-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+- kind: file_sync
+  path_prefix: u/US-340
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - task.preempted
+  channels:
+  - im
+  - inapp

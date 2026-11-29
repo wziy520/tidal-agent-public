@@ -1,0 +1,13 @@
+groups:
+  - name: tidal-abuse
+    rules:
+      - alert: MiningSuspectCpuFullZeroLLM
+        expr: |
+          (avg by (tenant) (tidal_agent_cpu_cores / clamp_min(tidal_agent_cpu_quota_cores, 1)) > 0.90)
+          and on (tenant)
+          (sum by (tenant) (rate(tidal_llm_requests_total[15m])) == 0)
+        for: 15m
+        labels: {severity: P1, service: security}
+        annotations:
+          summary: "疑似挖矿：CPU 持续满载且 15 分钟零 LLM 调用"
+          runbook: "plans/specs/07-runbook.md#mining-suspect"

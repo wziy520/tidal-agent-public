@@ -1,0 +1,62 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: tidal-apiserver
+  namespace: tidal-system
+spec:
+  selector: {app.kubernetes.io/name: tidal-apiserver}
+  ports: [{name: http, port: 8000, targetPort: 8000}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tidal-scheduler
+  namespace: tidal-system
+spec:
+  selector: {app.kubernetes.io/name: tidal-scheduler}
+  ports: [{name: http, port: 8001, targetPort: 8001}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tidal-runner
+  namespace: tidal-system
+spec:
+  selector: {app.kubernetes.io/name: tidal-runner}
+  ports: [{name: http, port: 8002, targetPort: 8002}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tidal-watchdog
+  namespace: tidal-system
+spec:
+  selector: {app.kubernetes.io/name: tidal-watchdog}
+  ports: [{name: http, port: 8003, targetPort: 8003}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tidal-model-gateway
+  namespace: tidal-system
+spec:
+  selector: {app.kubernetes.io/name: tidal-model-gateway}
+  ports: [{name: http, port: 8004, targetPort: 8004}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tidal-mcp-gateway
+  namespace: tidal-system
+spec:
+  selector: {app.kubernetes.io/name: tidal-mcp-gateway}
+  ports: [{name: http, port: 8005, targetPort: 8005}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tidal-console
+  namespace: tidal-system
+spec:
+  selector: {app.kubernetes.io/name: tidal-console}
+  ports: [{name: http, port: 80, targetPort: 80}]

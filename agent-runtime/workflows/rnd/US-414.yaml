@@ -1,0 +1,103 @@
+id: US-414
+title: 训练数据去重与隐私合规扫描
+task_type: data
+priority: P0
+params_schema:
+  datasets:
+    type: list[DatasetRef]
+    min: 1
+    max: 20
+  dedup:
+    type: DedupSpec
+    default:
+      exact: true
+      near: true
+      threshold: 0.9
+  sensitive:
+    type: list[enum]
+    default:
+    - face
+    - plate
+    - geo
+    - id
+  authorization_labels:
+    type: list[str]
+    default: []
+context_refs:
+- mcp://M-08/data-platform/datasets?ids=${datasets}&mount=ro
+- mcp://M-06/label-platform/authorization?ids=${datasets}
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - dataset_manifest
+  retry: 2
+  ckpt: false
+  in:
+    datasets: ${datasets}
+    authorization_labels: ${authorization_labels}
+- id: s2
+  type: dataset_privacy_dedup
+  uses: domain.dataset_privacy_dedup
+  out:
+  - dedup_pairs_jsonl
+  - sensitive_hits_jsonl
+  retry: 1
+  ckpt: per data shard
+  needs:
+  - s1
+  in:
+    dataset_manifest: ${dataset_manifest}
+    dedup: ${dedup}
+    sensitive: ${sensitive}
+- id: s3
+  type: code_run
+  uses: domain.compliance_block
+  needs:
+  - s2
+  out:
+  - cleaning_plan_json
+  - blocked_batches
+  retry: 1
+  ckpt: true
+  in:
+    dedup_pairs_jsonl: ${dedup_pairs_jsonl}
+    sensitive_hits_jsonl: ${sensitive_hits_jsonl}
+    authorization_labels: ${authorization_labels}
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    cleaning_plan_json: ${cleaning_plan_json}
+    blocked_batches: ${blocked_batches}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - gate.blocked
+  channels:
+  - im
+  - inapp
+clearance: L3
+domains:
+- algorithm
+checkpoint: 按数据分片检查点；只读扫描，删除仅出建议清单；产物不含原始人脸/车牌

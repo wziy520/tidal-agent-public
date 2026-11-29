@@ -1,0 +1,167 @@
+id: US-324
+title: 审查意见(OA)答复要点与对比文件分析
+task_type: doc
+domain_cell: rnd
+priority: P1
+clearance: L4
+window: rnd-default
+version: 1
+checkpoint: step-level(per_oa)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - rnd
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    oa_text_uri:
+      type: string
+      format: uri
+    application_uri:
+      type: string
+      format: uri
+    comparison_docs:
+      type: array
+      items:
+        type: string
+        format: uri
+    claim_amend_scope:
+      type: string
+      enum:
+      - no_broadening
+      default: no_broadening
+  required:
+  - project_space
+  - domain_cell
+  - oa_text_uri
+  - application_uri
+  - comparison_docs
+  additionalProperties: false
+context_refs:
+- snapshot:${oa_text_uri}
+- snapshot:${application_uri}
+- mcp:patent#get_family
+- mcp:oa#get_document
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - oa
+  - application
+  - comparison
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+    no_egress: true
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - oa-response-draft.md
+  - claim-amendments.md
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: oa_response_draft
+  fan_out: comparison_docs
+  inputs:
+    oa: s1.oa
+    app: s1.application
+    comparison: s1.comparison
+    amend_scope: ${claim_amend_scope}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - response-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - oa-response-draft.md
+    prompt: 逐条答复策略与证据段落；修改附前后对照，禁超范围
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - oa-response-draft.md
+    - claim-amendments.md
+    - response-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs:
+  - approval_record
+  checkpoint: true
+  retry: 2
+  type: approval_gate
+  inputs:
+    policy: four_eyes
+    approvers:
+    - role:domain-owner
+    - role:security-officer
+    action: US-324-release
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+  - email

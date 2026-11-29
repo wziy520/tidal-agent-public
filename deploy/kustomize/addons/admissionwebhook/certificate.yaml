@@ -1,0 +1,21 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: tidal-admission-webhook-tls
+  namespace: tidal-system
+  labels:
+    app.kubernetes.io/name: tidal-admission-webhook
+    app.kubernetes.io/part-of: tidal-agent
+spec:
+  secretName: tidal-admission-webhook-tls
+  duration: 8760h
+  renewBefore: 720h
+  issuerRef:
+    name: tidal-ca
+    kind: Issuer
+    group: cert-manager.io
+  dnsNames:
+    - tidal-admission-webhook
+    - tidal-admission-webhook.tidal-system
+    - tidal-admission-webhook.tidal-system.svc
+    - tidal-admission-webhook.tidal-system.svc.cluster.local

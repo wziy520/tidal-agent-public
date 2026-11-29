@@ -1,0 +1,155 @@
+id: US-368
+title: 费用报销凭证匹配与异常检测
+task_type: data
+domain_cell: corp
+priority: P2
+clearance: L3
+window: corp-window
+version: 1
+checkpoint: step-level(per_period)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - corp
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    expense_records_uri:
+      type: string
+      format: uri
+    invoice_ref:
+      type: string
+    approval_flow_ref:
+      type: string
+    period:
+      type: string
+    pseudonymize_employee:
+      type: boolean
+      default: true
+  required:
+  - project_space
+  - domain_cell
+  - expense_records_uri
+  - invoice_ref
+  - approval_flow_ref
+  - period
+  additionalProperties: true
+context_refs:
+- snapshot:${expense_records_uri}
+- mcp:expense#get_records
+- mcp:erp#get_vouchers
+- mcp:oa#get_approval
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - expenses
+  - invoices
+  - approvals
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+    pseudonymize: ${pseudonymize_employee}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - expense-anomaly.xlsx
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: expense_anomaly
+  inputs:
+    expenses: s1.expenses
+    invoices: s1.invoices
+    approvals: s1.approvals
+    period: ${period}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - anomaly-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - expense-anomaly.xlsx
+    prompt: 重复发票/超标/拆分三类及金额；缺票标证据缺失；工号化展示仅审计组可见
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - expense-anomaly.xlsx
+    - anomaly-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

@@ -1,0 +1,98 @@
+{{- if and .Values.postgresql.ha.enabled (eq .Values.postgresql.mode "internal") }}
+{{- $ha := .Values.postgresql.ha }}
+{{- $backup := .Values.backup }}
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ $ha.clusterName }}
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" $ha.clusterName) | nindent 4 }}
+    tidal.io/role: postgresql
+spec:
+  instances: {{ $ha.replicas }}
+  imageName: {{ $ha.imageName }}
+  # Operator-level HA: switchover on image/config changes, explicit fencing
+  # windows, and PDB-aware rolling updates (E5/P2 failover drill).
+  primaryUpdateStrategy: unsupervised
+  primaryUpdateMethod: {{ $ha.primaryUpdateMethod | default "switchover" }}
+  failoverDelay: {{ $ha.failoverDelay | default 0 }}
+  switchoverDelay: {{ $ha.switchoverDelay | default 60 }}
+  minSyncReplicas: {{ $ha.syncReplicas }}
+  maxSyncReplicas: {{ $ha.syncReplicas }}
+  enablePDB: true
+  storage:
+    size: {{ $ha.storage.size }}
+    storageClass: {{ $ha.storage.storageClass }}
+  resources:
+    {{- toYaml .Values.postgresql.internal.resources | nindent 4 }}
+  affinity:
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          podAffinityTerm:
+            topologyKey: kubernetes.io/hostname
+            labelSelector:
+              matchLabels:
+                cnpg.io/cluster: {{ $ha.clusterName }}
+  bootstrap:
+    initdb:
+      encoding: UTF8
+      dataChecksums: true
+  postgresql:
+    parameters:
+      synchronous_commit: {{ $ha.synchronousCommit | quote }}
+      wal_level: logical
+      archive_mode: "on"
+      archive_timeout: "60s"
+      max_connections: "500"
+      max_slot_wal_keep_size: {{ $ha.maxSlotWalKeepSize | default "10GB" | quote }}
+      wal_compression: "on"
+      checkpoint_timeout: {{ $ha.checkpointTimeout | default "15min" | quote }}
+      max_wal_size: {{ $ha.maxWalSize | default "8GB" | quote }}
+  monitoring:
+    enablePodMonitor: {{ .Values.postgresql.internal.metrics.enabled }}
+  {{- if $backup.enabled }}
+  backup:
+    retentionPolicy: {{ printf "%dd" (int $backup.retentionDays) | quote }}
+    barmanObjectStore:
+      destinationPath: {{ printf "s3://%s/pg" $backup.bucket | quote }}
+      endpointURL: {{ $backup.endpointURL | default "https://s3.internal" | quote }}
+      s3Credentials:
+        accessKeyId:
+          name: {{ $backup.existingSecret }}
+          key: ACCESS_KEY_ID
+        secretAccessKey:
+          name: {{ $backup.existingSecret }}
+          key: SECRET_ACCESS_KEY
+      wal:
+        compression: gzip
+        encryption: AES256
+        maxParallel: 4
+      data:
+        compression: gzip
+        encryption: AES256
+        jobs: 4
+  {{- end }}
+---
+{{- if $ha.pooler.enabled }}
+apiVersion: postgresql.cnpg.io/v1
+kind: Pooler
+metadata:
+  name: {{ $ha.clusterName }}-pooler
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" (printf "%s-pooler" $ha.clusterName)) | nindent 4 }}
+    tidal.io/role: pgbouncer
+spec:
+  cluster:
+    name: {{ $ha.clusterName }}
+  instances: {{ $ha.pooler.instances }}
+  type: rw
+  pgbouncer:
+    poolMode: {{ $ha.pooler.poolMode }}
+    parameters:
+      max_client_conn: {{ $ha.pooler.maxClientConn | quote }}
+      default_pool_size: {{ $ha.pooler.defaultPoolSize | quote }}
+{{- end }}
+{{- end }}

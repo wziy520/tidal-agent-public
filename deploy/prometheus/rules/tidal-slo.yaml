@@ -1,0 +1,24 @@
+groups:
+  - name: tidal-slo
+    rules:
+      - alert: InferenceTTFTBreach
+        expr: tidal:inference_ttft_p99:5m > 5
+        for: 5m
+        labels: {severity: P0, service: inference}
+        annotations:
+          summary: "TTFT p99 超过放宽后的 SLO 红线 5s（D-019）"
+          runbook: "plans/specs/07-runbook.md#slo-breach"
+      - alert: InferenceTPOTBreach
+        expr: tidal:inference_tpot_p99:5m > 0.2
+        for: 5m
+        labels: {severity: P0, service: inference}
+        annotations:
+          summary: "TPOT p99 超过 200ms 红线（D-019）"
+          runbook: "plans/specs/07-runbook.md#slo-breach"
+      - alert: ErrorBudgetBurnFast
+        expr: tidal:llm_error_ratio:5m > (14.4 * 0.01)
+        for: 2m
+        labels: {severity: P0, service: inference}
+        annotations:
+          summary: "错误预算 1h 燃烧率 > 14.4x，立即暂停准入并紧急抢占"
+          runbook: "plans/specs/07-runbook.md#slo-breach"

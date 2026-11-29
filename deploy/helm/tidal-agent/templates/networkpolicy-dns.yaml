@@ -1,0 +1,32 @@
+{{- $rpz := .Values.dnsRpz | default dict }}
+{{- if and (dig "deploy" false $rpz) (dig "enabled" true $rpz) }}
+# L4 restriction: selected agent pods may only resolve through the internal
+# resolver / RPZ pod.  There is no rule for external port 53 or DoT (853), so
+# both are implicitly denied by this egress-isolating policy.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: tidal-agent-dns-only
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" "tidal-agent-dns-only") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      tidal.io/egress-profile: dns-only
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: tidal-dns-rpz
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+{{- end }}

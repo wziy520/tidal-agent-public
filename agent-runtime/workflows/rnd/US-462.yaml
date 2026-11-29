@@ -1,0 +1,85 @@
+id: US-462
+title: 标注任务派单与质检汇总
+task_type: data
+priority: P1
+params_schema:
+  batches:
+    type: list[str]
+    min: 1
+    max: 200
+  annotators_ref:
+    type: mcp_ref
+  skill_requirements:
+    type: dict
+  quality_weight:
+    type: float
+    default: 0.6
+context_refs:
+- mcp://M-06/label-platform/batches?ids=${batches}
+- mcp://M-14/iam/annotator-profiles?ref=${annotators_ref}&ro=true
+- mcp://M-06/label-platform/quality-history?days=90
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - batch_meta
+  - annotator_profiles
+  - quality_history
+  retry: 2
+  ckpt: false
+  in:
+    batches: ${batches}
+    annotators_ref: ${annotators_ref}
+- id: s2
+  type: label_dispatch_plan
+  uses: domain.label_dispatch_plan
+  out:
+  - dispatch_plan_json
+  - review_assignments
+  retry: 1
+  ckpt: false
+  needs:
+  - s1
+  in:
+    batch_meta: ${batch_meta}
+    annotator_profiles: ${annotator_profiles}
+    quality_history: ${quality_history}
+    skill_requirements: ${skill_requirements}
+    quality_weight: ${quality_weight}
+- id: s3
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s2
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    dispatch_plan_json: ${dispatch_plan_json}
+    review_assignments: ${review_assignments}
+- id: s4
+  type: notify
+  uses: common.notify
+  needs:
+  - s3
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+- file_sync
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - im
+  - inapp
+clearance: L3
+domains:
+- support
+checkpoint: 无需检查点；L3 派单仅项目组可见并写访问审计；低质量标注员降权并安排复核

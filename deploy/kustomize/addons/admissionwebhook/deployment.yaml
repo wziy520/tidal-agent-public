@@ -1,0 +1,108 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tidal-admission-webhook
+  namespace: tidal-system
+  labels:
+    app.kubernetes.io/name: tidal-admission-webhook
+    app.kubernetes.io/part-of: tidal-agent
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tidal-admission-webhook
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tidal-admission-webhook
+        app.kubernetes.io/part-of: tidal-agent
+    spec:
+      automountServiceAccountToken: false
+      priorityClassName: tidal-control-plane
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      imagePullSecrets:
+        - name: tidal-registry
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: tidal-admission-webhook
+      containers:
+        - name: admission-webhook
+          image: registry.internal/tidal/tidal-agent/admission-webhook:0.1.0
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "services.admissionwebhook.main"]
+          ports:
+            - name: https
+              containerPort: 8443
+              protocol: TCP
+          env:
+            - {name: TIDAL_ADMISSION_PORT, value: "8443"}
+            - {name: TIDAL_ADMISSION_TLS_CERT_FILE, value: /tls/tls.crt}
+            - {name: TIDAL_ADMISSION_TLS_KEY_FILE, value: /tls/tls.key}
+            - {name: TIDAL_ADMISSION_HARBOR_URL, value: "https://harbor.internal"}
+            - name: TIDAL_ADMISSION_HARBOR_AUTH
+              valueFrom:
+                secretKeyRef:
+                  name: tidal-harbor-robot
+                  key: authorization
+            - {name: TIDAL_ADMISSION_ALLOWED_REGISTRIES, value: "registry.internal,*.corp.internal"}
+            - {name: TIDAL_ADMISSION_REQUIRE_DIGEST, value: "true"}
+            - {name: TIDAL_ADMISSION_REQUIRE_SIGNATURE, value: "true"}
+            - {name: TIDAL_ADMISSION_COSIGN_KEY_FILE, value: /etc/cosign/cosign.pub}
+            - {name: TIDAL_ADMISSION_MAX_IMAGES, value: "16"}
+            - {name: TIDAL_ADMISSION_SCAN_REQUIRE_SCANNED, value: "true"}
+            - {name: TIDAL_ADMISSION_SCAN_MAX_CRITICAL, value: "0"}
+            - {name: TIDAL_ADMISSION_SCAN_MAX_HIGH, value: "0"}
+            - {name: TIDAL_ADMISSION_SCAN_ALLOWED_STATUSES, value: "Success"}
+            - {name: TIDAL_ADMISSION_SCAN_CACHE_TTL_S, value: "300"}
+            - {name: TIDAL_ADMISSION_EXEMPT_NAMESPACES, value: "kube-system,kube-public,kube-node-lease,cnpg-system,cert-manager,tidal-system"}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 512Mi}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          startupProbe:
+            httpGet: {path: /healthz, port: https, scheme: HTTPS}
+            periodSeconds: 2
+            timeoutSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: {path: /healthz, port: https, scheme: HTTPS}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet: {path: /readyz, port: https, scheme: HTTPS}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+          volumeMounts:
+            - {name: tls, mountPath: /tls, readOnly: true}
+            - {name: cosign-key, mountPath: /etc/cosign, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tls
+          secret:
+            secretName: tidal-admission-webhook-tls
+        - name: cosign-key
+          secret:
+            secretName: tidal-cosign-pub
+            items:
+              - {key: cosign.pub, path: cosign.pub}
+        - name: tmp
+          emptyDir: {}

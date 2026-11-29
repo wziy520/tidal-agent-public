@@ -1,0 +1,159 @@
+id: US-306
+title: 原理图降额与 EMC 检查清单复核
+task_type: review
+domain_cell: rnd
+priority: P1
+clearance: L3
+window: rnd-default
+version: 1
+checkpoint: step-level(per_device)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - rnd
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    netlist_uri:
+      type: string
+      format: uri
+    derating_spec_ref:
+      type: string
+    emc_checklist_ref:
+      type: string
+    device_params_uri:
+      type: string
+      format: uri
+    safety_circuit_tags:
+      type: array
+      items:
+        type: string
+  required:
+  - project_space
+  - domain_cell
+  - netlist_uri
+  - derating_spec_ref
+  - emc_checklist_ref
+  - device_params_uri
+  additionalProperties: true
+context_refs:
+- snapshot:${netlist_uri}
+- mcp:plm#get_document
+- mcp:componentdb#get_params
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - netlist
+  - specs
+  - checklist
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - design-review.md
+  - checklist.json
+  checkpoint: false
+  retry: 2
+  type: domain
+  uses: design_checklist_review
+  inputs:
+    netlist: s1.netlist
+    derating: s1.specs
+    emc: s1.checklist
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - review-summary.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - design-review.md
+    prompt: 列出位号/余量/规范条款，标注需硬件负责人签批
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - design-review.md
+    - checklist.json
+    - review-summary.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+- kind: file_sync
+  path_prefix: u/US-306
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - im
+  - inapp

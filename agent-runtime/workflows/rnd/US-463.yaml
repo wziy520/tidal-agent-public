@@ -1,0 +1,91 @@
+id: US-463
+title: 跨项目经验检索与复用建议
+task_type: review
+priority: P2
+params_schema:
+  query_text:
+    type: str
+    max: 8000
+  top_k:
+    type: int
+    default: 5
+    le: 20
+  allowed_projects:
+    type: list[str]
+    default: []
+context_refs:
+- mcp://M-10/wiki/retrospectives?acl_filtered=true
+- mcp://M-04/plm/projects?readable=true
+- mcp://M-11/tickets/knowledge?acl_filtered=true
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - candidate_docs
+  retry: 2
+  ckpt: false
+  in:
+    query_text: ${query_text}
+    allowed_projects: ${allowed_projects}
+- id: s2
+  type: knowledge_reuse_search
+  uses: domain.knowledge_reuse_search
+  out:
+  - experiences_json
+  - weak_matches
+  retry: 1
+  ckpt: false
+  needs:
+  - s1
+  in:
+    query_text: ${query_text}
+    candidate_docs: ${candidate_docs}
+    top_k: ${top_k}
+- id: s3
+  type: llm_infer
+  uses: common.llm_infer
+  needs:
+  - s2
+  out:
+  - reuse_suggestions_md
+  retry: 2
+  ckpt: true
+  in:
+    experiences_json: ${experiences_json}
+    prompt: 基于上游输入生成 reuse_suggestions_md；仅引用给定材料，禁止臆造数据。
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    experiences_json: ${experiences_json}
+    reuse_suggestions_md: ${reuse_suggestions_md}
+    weak_matches: ${weak_matches}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L2
+domains:
+- support
+checkpoint: 无需检查点；无权限条目完全不返回；低置信度标「弱相关」

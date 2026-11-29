@@ -1,0 +1,16 @@
+groups:
+  - name: tidal-recording
+    interval: 30s
+    rules:
+      - record: tidal:inference_ttft_p99:5m
+        expr: histogram_quantile(0.99, sum by (le, model_name) (rate(vllm:time_to_first_token_seconds_bucket[5m])))
+      - record: tidal:inference_tpot_p99:5m
+        expr: histogram_quantile(0.99, sum by (le, model_name) (rate(vllm:inter_token_latency_seconds_bucket[5m])))
+      - record: tidal:llm_error_ratio:5m
+        expr: sum(rate(tidal_llm_requests_total{code=~"5.."}[5m])) / clamp_min(sum(rate(tidal_llm_requests_total[5m])), 1)
+      - record: tidal:checkpoint_failure_ratio:10m
+        expr: sum(rate(tidal_checkpoint_total{result="failed"}[10m])) / clamp_min(sum(rate(tidal_checkpoint_total[10m])), 1)
+      - record: tidal:preemption_rate_per_minute:5m
+        expr: sum(rate(tidal_preemption_total[5m])) * 60
+      - record: tidal:resume_success_ratio:30m
+        expr: sum(rate(tidal_resume_total{result="ok"}[30m])) / clamp_min(sum(rate(tidal_resume_total[30m])), 1)

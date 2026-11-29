@@ -1,0 +1,400 @@
+# TidalAgent local development stack.
+#   docker compose -f deploy/compose/docker-compose.yml up -d
+# Images are pinned; the app services build from deploy/compose/Dockerfile.
+# If image pulls are unavailable, use `scripts/bootstrap.sh --memory` and the
+# fake load generator instead (see deploy/README.md).
+
+x-app: &app
+  build:
+    context: ../..
+    dockerfile: deploy/compose/Dockerfile
+  working_dir: /app
+  env_file:
+    - path: .env
+      required: false
+  environment: &app-env
+    PYTHONPATH: /app
+    PYTHONUNBUFFERED: "1"
+    TIDAL_PG_DSN: postgresql+asyncpg://tidal:tidal-dev@pg:5432/tidal
+    TIDAL_REDIS_URL: redis://redis:6379/0
+    TIDAL_S3_ENDPOINT: http://minio:9000
+    TIDAL_S3_ACCESS_KEY: tidal
+    TIDAL_S3_SECRET_KEY: tidal-dev-secret
+    TIDAL_DEV_AUTH: "true"
+    TIDAL_DEV_AUTH_SECRET: ${TIDAL_DEV_AUTH_SECRET:-dev-only-change-me}
+    # Keep the executable workflow bundle visible: the live source bind mount
+    # below replaces /app, so the bundle is mounted separately inside it.
+    TIDAL_WORKFLOW_DIR: /app/workflows
+    TIDAL_RUNNER_WORKFLOW_ROOT: /app/workflows
+    # Iteration 9: in-process periodic-subscription ticker (0 disables).
+    TIDAL_SUBSCRIPTION_TICK_S: "30"
+    TIDAL_OIDC_ISSUER: http://localhost:8000/oidc
+    TIDAL_SCHEDULER_URL: http://apiserver:8000
+    TIDAL_RUNNER_URL: http://runner:8002
+    TIDAL_MODEL_GATEWAY_URL: http://model-gateway:8004
+    TIDAL_MCP_GATEWAY_URL: http://mcp-gateway:8005
+    TIDAL_MGW_MOCK: "true"
+    TIDAL_MGW_ALLOW_HTTP: "true"
+    TIDAL_MGW_REDIS_URL: redis://redis:6379/0
+    TIDAL_MGW_DEV_AUTH_SECRET: ${TIDAL_DEV_AUTH_SECRET:-dev-only-change-me}
+    TIDAL_MCP_REQUIRE_ALLOWLIST: "false"
+    TIDAL_MCP_REDIS_URL: redis://redis:6379/0
+    TIDAL_MCP_DEV_AUTH_SECRET: ${TIDAL_DEV_AUTH_SECRET:-dev-only-change-me}
+    # D-013/D-014/D-018/D-019 defaults (contract 01a §8).
+    TIDAL_WEEKDAY_WINDOW: "18:00-08:00"
+    TIDAL_WATERMARK_TRIGGER: "true"
+    TIDAL_WATERMARK_LOW: "0.30"
+    TIDAL_WATERMARK_STREAK: "4"
+    TIDAL_WATERMARK_CLOSE_STREAK: "2"
+    TIDAL_THETA_START: "0.25"
+    TIDAL_THETA_STOP: "0.15"
+    TIDAL_TP8_THETA_START: "0.35"
+    TIDAL_DENSITY_CAP_PER_NODE: "96"
+    TIDAL_NODE_CPU: "256"
+    TIDAL_NODE_MEM_GB: "2048"
+    TIDAL_NODE_SSD_GB: "16384"
+    TIDAL_OAUTH2_ISSUER: http://localhost:8000/oauth2
+    TIDAL_OAUTH2_CLIENT_ID: tidal-console
+    TIDAL_OAUTH2_INTROSPECTION_URL: http://localhost:8000/oauth2/introspect
+    TIDAL_OAUTH2_USERINFO_URL: http://localhost:8000/oauth2/userinfo
+    TIDAL_HARBOR_REGISTRY: registry.internal/tidal
+    TIDAL_IMAGE_PULL_SECRETS: tidal-registry
+    TIDAL_OBJECT_STORE_TENANT_PREFIX: tenants
+    TIDAL_FILE_STORE_ENDPOINT: http://minio:9000
+  volumes:
+    # Live control-plane code.  /app/workflows must be mounted separately,
+    # otherwise this bind mount hides the image's bundled definitions and the
+    # local stack boots with an empty catalogue (fail-closed RuntimeError).
+    - ../../platform:/app
+    - ../../agent-runtime/workflows:/app/workflows:ro
+  restart: unless-stopped
+
+services:
+  pg:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: tidal
+      POSTGRES_USER: tidal
+      POSTGRES_PASSWORD: tidal-dev
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tidal -d tidal"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    volumes: [pg-data:/var/lib/postgresql/data]
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    volumes: [redis-data:/data]
+
+  minio:
+    image: minio/minio:RELEASE.2024-10-13T13-34-11Z
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: tidal
+      MINIO_ROOT_PASSWORD: tidal-dev-secret
+    ports: ["9000:9000", "9001:9001"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    volumes: [minio-data:/data]
+
+  minio-init:
+    image: minio/mc:RELEASE.2024-10-08T09-37-26Z
+    depends_on:
+      minio: {condition: service_healthy}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >
+        mc alias set local http://minio:9000 tidal tidal-dev-secret &&
+        mc mb --ignore-existing local/tidal-artifacts local/tidal-checkpoints local/tidal-logs
+    restart: "no"
+
+  mailpit:
+    image: axllent/mailpit:v1.20.4
+    ports: ["1025:1025", "8025:8025"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8025/api/v1/info >/dev/null"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  # --- local LGTM observability profile (Spec 06 §5, ADR-015) -------------
+  # `docker compose --profile observability up -d` (or verify-lgtm.sh).
+  victoriametrics:
+    image: ${TIDAL_VM_IMAGE:-victoriametrics/victoria-metrics:v1.104.0}
+    profiles: ["observability"]
+    command:
+      - -storageDataPath=/victoria-metrics-data
+      - -promscrape.config=/etc/vm/scrape.yml
+      - -search.latencyOffset=0
+      - -httpListenAddr=:8428
+    ports: ["8428:8428"]
+    volumes:
+      - vm-data:/victoria-metrics-data
+      - ./observability/scrape.yml:/etc/vm/scrape.yml:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8428/health >/dev/null"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  vmalert:
+    image: ${TIDAL_VMALERT_IMAGE:-victoriametrics/vmalert:v1.104.0}
+    profiles: ["observability"]
+    command:
+      - -rule=/etc/vmalert/smoke-rules.yaml
+      - -datasource.url=http://victoriametrics:8428
+      - -notifier.url=http://alertmanager:9093
+      - -evaluationInterval=5s
+      - -httpListenAddr=:8880
+    ports: ["8880:8880"]
+    volumes:
+      - ./observability/smoke-rules.yaml:/etc/vmalert/smoke-rules.yaml:ro
+    depends_on:
+      victoriametrics: {condition: service_healthy}
+      alertmanager: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8880/health >/dev/null"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  loki:
+    image: ${TIDAL_LOKI_IMAGE:-grafana/loki:3.1.0}
+    profiles: ["observability"]
+    command: ["-config.file=/etc/loki/config.yaml"]
+    ports: ["3100:3100"]
+    volumes:
+      - loki-data:/loki
+      - ./observability/loki-config.yaml:/etc/loki/config.yaml:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3100/ready >/dev/null"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+
+  tempo:
+    image: ${TIDAL_TEMPO_IMAGE:-grafana/tempo:2.6.0}
+    profiles: ["observability"]
+    command: ["-config.file=/etc/tempo/config.yaml"]
+    ports: ["3200:3200", "4317:4317", "4318:4318"]
+    volumes:
+      - tempo-data:/var/tempo
+      - ./observability/tempo-config.yaml:/etc/tempo/config.yaml:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3200/ready >/dev/null"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+
+  alertmanager:
+    image: ${TIDAL_AM_IMAGE:-prom/alertmanager:v0.27.0}
+    profiles: ["observability"]
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/tmp/alertmanager
+    ports: ["9093:9093"]
+    volumes:
+      - ./observability/alertmanager.local.yml:/etc/alertmanager/alertmanager.yml:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9093/-/healthy >/dev/null"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  alert-webhook:
+    image: ${TIDAL_PYTHON_IMAGE:-python:3.12-alpine}
+    profiles: ["observability"]
+    command: ["python", "/opt/tidal/webhook_receiver.py"]
+    ports: ["18080:8080"]
+    volumes:
+      - ./observability/webhook_receiver.py:/opt/tidal/webhook_receiver.py:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health >/dev/null"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  grafana:
+    image: ${TIDAL_GRAFANA_IMAGE:-grafana/grafana:11.2.0}
+    profiles: ["observability"]
+    environment:
+      GF_SECURITY_ADMIN_USER: tidal-admin
+      GF_SECURITY_ADMIN_PASSWORD: ${TIDAL_GRAFANA_ADMIN_PASSWORD:-tidal-dev-admin}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports: ["33000:3000"]
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ../grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      victoriametrics: {condition: service_healthy}
+      loki: {condition: service_healthy}
+      tempo: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health >/dev/null"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+
+  apiserver:
+    <<: *app
+    command:
+      - /bin/sh
+      - -c
+      - |
+        if [ -f alembic.ini ]; then alembic upgrade heads; else
+          echo "alembic.ini absent: skipping migrations (dev memory schema)";
+        fi
+        exec python -m uvicorn services.apiserver.main:app --host 0.0.0.0 --port 8000 --reload
+    ports: ["8000:8000"]
+    depends_on:
+      pg: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      minio: {condition: service_healthy}
+      minio-init: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8000/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  scheduler:
+    <<: *app
+    command: ["python", "-m", "services.scheduler.main"]
+    ports: ["8001:8001"]
+    depends_on:
+      apiserver: {condition: service_healthy}
+      pg: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8001/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  runner:
+    <<: *app
+    # Production assembly: PG repositories, Kubernetes gateway, informer and
+    # reconciler. The local stack has no live cluster, so Job launches fail
+    # only when attempted; health/metrics start immediately.
+    command: ["python", "-m", "services.runner.main"]
+    environment:
+      <<: *app-env
+      TIDAL_RUNNER_MODE: "production"
+      TIDAL_RUNNER_REQUIRE_PG: "true"
+      TIDAL_RUNNER_K8S_IN_CLUSTER: "false"
+      TIDAL_RUNNER_IMAGE: registry.internal/tidal/agent-runtime@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    ports: ["8002:8002"]
+    # The scheduler dials the Helm service name; alias it for compose DNS.
+    networks:
+      default:
+        aliases: ["tidal-runner"]
+    depends_on:
+      apiserver: {condition: service_healthy}
+      pg: {condition: service_healthy}
+      minio: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8002/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  watchdog:
+    <<: *app
+    command: ["python", "-m", "services.watchdog.main"]
+    ports: ["8003:8003"]
+    depends_on:
+      apiserver: {condition: service_healthy}
+      pg: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8003/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  model-gateway:
+    <<: *app
+    command:
+      - python
+      - -m
+      - uvicorn
+      - services.modelgateway.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8004"
+      - --reload
+    ports: ["8004:8004"]
+    depends_on:
+      apiserver: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8004/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  mcp-gateway:
+    <<: *app
+    command:
+      - python
+      - -m
+      - uvicorn
+      - services.mcpgateway.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8005"
+      - --reload
+    ports: ["8005:8005"]
+    depends_on:
+      apiserver: {condition: service_healthy}
+      pg: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8005/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  console:
+    image: node:22-alpine
+    working_dir: /app/console
+    command: ["sh", "-c", "npm ci && npm run dev -- --host 0.0.0.0"]
+    environment:
+      VITE_API_BASE: /api
+    volumes:
+      - ../../console:/app/console
+      - console-modules:/app/console/node_modules
+    ports: ["5173:5173"]
+    depends_on:
+      apiserver: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:5173 >/dev/null"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+
+volumes:
+  pg-data: {}
+  redis-data: {}
+  minio-data: {}
+  console-modules: {}
+  vm-data: {}
+  loki-data: {}
+  tempo-data: {}
+  grafana-data: {}

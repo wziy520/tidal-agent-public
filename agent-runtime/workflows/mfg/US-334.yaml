@@ -1,0 +1,156 @@
+id: US-334
+title: 插单/缺料影响面快速评估
+task_type: data
+domain_cell: mfg
+priority: P1
+clearance: L2
+window: mfg-lowpeak
+version: 1
+checkpoint: step-level(per_factory)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - mfg
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    urgent_order:
+      type: object
+    current_schedule_ref:
+      type: string
+    inventory_ref:
+      type: string
+    supplier_eta_ref:
+      type: string
+    write_back:
+      type: boolean
+      default: false
+  required:
+  - project_space
+  - domain_cell
+  - urgent_order
+  - current_schedule_ref
+  - inventory_ref
+  - supplier_eta_ref
+  additionalProperties: true
+context_refs:
+- mcp:erp#get_orders
+- mcp:mes#get_schedule
+- mcp:scm#get_eta
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - schedule
+  - inventory
+  - eta
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - insert-order-impact.md
+  checkpoint: false
+  retry: 2
+  type: domain
+  uses: production_planning
+  inputs:
+    mode: insert
+    order: ${urgent_order}
+    schedule: s1.schedule
+    inventory: s1.inventory
+    eta: s1.eta
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - impact-narrative.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - insert-order-impact.md
+    prompt: 给可插/需调/不可插与代价；关键料 ETA 晚给替代/拆单；不自动改排产
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - insert-order-impact.md
+    - impact-narrative.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+- kind: file_sync
+  path_prefix: u/US-334
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - im
+  - inapp

@@ -1,0 +1,87 @@
+id: US-427
+title: 多机型兼容静态检查（APP）
+task_type: review
+priority: P1
+params_schema:
+  package_ref:
+    type: ArtifactRef
+  device_matrix:
+    type: list[DeviceRef]
+    min: 1
+    max: 100
+  min_os_versions:
+    type: dict
+context_refs:
+- mcp://M-03/artifacts/mobile-packages?uri=${package_ref}
+- mcp://M-10/wiki/mobile-device-matrix?ids=${device_matrix}
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - pkg_meta
+  - device_matrix
+  retry: 2
+  ckpt: false
+  in:
+    package_ref: ${package_ref}
+    device_matrix: ${device_matrix}
+- id: s2
+  type: mobile_compat_scan
+  uses: domain.mobile_compat_scan
+  out:
+  - compat_findings_jsonl
+  retry: 1
+  ckpt: false
+  needs:
+  - s1
+  in:
+    pkg_meta: ${pkg_meta}
+    device_matrix: ${device_matrix}
+    min_os_versions: ${min_os_versions}
+- id: s3
+  type: llm_infer
+  uses: common.llm_infer
+  needs:
+  - s2
+  out:
+  - risk_report_md
+  retry: 2
+  ckpt: true
+  in:
+    compat_findings_jsonl: ${compat_findings_jsonl}
+    prompt: 基于上游输入生成 risk_report_md；仅引用给定材料，禁止臆造数据。
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    compat_findings_jsonl: ${compat_findings_jsonl}
+    risk_report_md: ${risk_report_md}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L2
+domains:
+- software
+checkpoint: 无需检查点；纯静态，不安装不联网，产物不含用户数据

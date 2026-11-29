@@ -1,0 +1,96 @@
+id: US-455
+title: FTO 风险检索清单
+task_type: review
+priority: P2
+params_schema:
+  feature_decomposition:
+    type: list[FeatureRef]
+    min: 1
+    max: 100
+  target_markets:
+    type: list[enum]
+    min: 1
+    max: 10
+  jurisdiction_filter:
+    type: dict
+    default:
+      US: active_only
+context_refs:
+- mcp://M-09/patent/licensed-mirror?markets=${target_markets}
+- mcp://M-16/compliance/legal-status?markets=${target_markets}
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - features
+  - patents
+  retry: 2
+  ckpt: false
+  in:
+    feature_decomposition: ${feature_decomposition}
+    target_markets: ${target_markets}
+    jurisdiction_filter: ${jurisdiction_filter}
+- id: s2
+  type: fto_analysis
+  uses: domain.fto_analysis
+  out:
+  - risk_matrix_json
+  - claims_map
+  - legal_flags
+  retry: 1
+  ckpt: per feature
+  needs:
+  - s1
+  in:
+    features: ${features}
+    patents: ${patents}
+    jurisdiction_filter: ${jurisdiction_filter}
+- id: s3
+  type: llm_infer
+  uses: common.llm_infer
+  needs:
+  - s2
+  out:
+  - fto_report_md
+  retry: 2
+  ckpt: true
+  in:
+    risk_matrix_json: ${risk_matrix_json}
+    claims_map: ${claims_map}
+    prompt: 基于上游输入生成 fto_report_md；仅引用给定材料，禁止臆造数据。
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    risk_matrix_json: ${risk_matrix_json}
+    fto_report_md: ${fto_report_md}
+    legal_flags: ${legal_flags}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L3
+domains:
+- support
+checkpoint: 按技术特征检查点；无法判断侵权列「需法务判断」，平台不下法律结论

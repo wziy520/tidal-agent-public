@@ -1,0 +1,37 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tidal-config
+  namespace: tidal-system
+  labels:
+    app.kubernetes.io/part-of: tidal-agent
+    app.kubernetes.io/name: tidal-config
+data:
+  TIDAL_TZ: Asia/Shanghai
+  TIDAL_WEEKDAY_WINDOW: "18:00-08:00"
+  TIDAL_WATERMARK_TRIGGER: "true"
+  TIDAL_WATERMARK_LOW: "0.30"
+  TIDAL_WATERMARK_STREAK: "4"
+  TIDAL_WATERMARK_CLOSE_STREAK: "2"
+  TIDAL_SCHEDULE_INTERVAL_S: "5"
+  TIDAL_BATCH_MAX: "500"
+  TIDAL_WATCHDOG_INTERVAL_S: "30"
+  TIDAL_THETA_START: "0.25"
+  TIDAL_THETA_STOP: "0.15"
+  TIDAL_TP8_THETA_START: "0.35"
+  TIDAL_STOP_STREAK: "2"
+  TIDAL_DRAIN_LEAD_MIN: "15"
+  TIDAL_DENSITY_CAP_PER_NODE: "96"
+  TIDAL_NODE_CPU: "256"
+  TIDAL_NODE_MEM_GB: "2048"
+  TIDAL_NODE_SSD_GB: "16384"
+  TIDAL_JOB_TTL_S: "3600"
+  TIDAL_MAX_ATTEMPTS: "3"
+  TIDAL_OAUTH2_ISSUER: https://idp.internal/oauth2
+  TIDAL_OAUTH2_CLIENT_ID: tidal-console
+  TIDAL_OAUTH2_INTROSPECTION_URL: https://idp.internal/oauth2/introspect
+  TIDAL_OAUTH2_USERINFO_URL: https://idp.internal/oauth2/userinfo
+  TIDAL_HARBOR_REGISTRY: registry.internal/tidal
+  TIDAL_IMAGE_PULL_SECRETS: tidal-registry
+  TIDAL_OBJECT_STORE_TENANT_PREFIX: tenants
+  TIDAL_FILE_STORE_ENDPOINT: https://files.internal

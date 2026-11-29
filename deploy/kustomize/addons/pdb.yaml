@@ -1,0 +1,53 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: tidal-apiserver
+  namespace: tidal-system
+spec:
+  minAvailable: 1
+  selector: {matchLabels: {app.kubernetes.io/name: tidal-apiserver}}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: tidal-scheduler
+  namespace: tidal-system
+spec:
+  minAvailable: 1
+  selector: {matchLabels: {app.kubernetes.io/name: tidal-scheduler}}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: tidal-runner
+  namespace: tidal-system
+spec:
+  minAvailable: 1
+  selector: {matchLabels: {app.kubernetes.io/name: tidal-runner}}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: tidal-watchdog
+  namespace: tidal-system
+spec:
+  minAvailable: 1
+  selector: {matchLabels: {app.kubernetes.io/name: tidal-watchdog}}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: tidal-model-gateway
+  namespace: tidal-system
+spec:
+  minAvailable: 1
+  selector: {matchLabels: {app.kubernetes.io/name: tidal-model-gateway}}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: tidal-mcp-gateway
+  namespace: tidal-system
+spec:
+  minAvailable: 1
+  selector: {matchLabels: {app.kubernetes.io/name: tidal-mcp-gateway}}

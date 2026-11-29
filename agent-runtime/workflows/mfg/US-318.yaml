@@ -1,0 +1,156 @@
+id: US-318
+title: HARA 与安全案例章节草稿
+task_type: doc
+domain_cell: rnd
+priority: P2
+clearance: L3
+window: rnd-default
+version: 1
+checkpoint: step-level(per_function)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - rnd
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    architecture_change_doc_uri:
+      type: string
+      format: uri
+    historical_hara_ref:
+      type: string
+    incident_db_ref:
+      type: string
+    functions:
+      type: array
+      items:
+        type: string
+      minItems: 1
+      maxItems: 30
+  required:
+  - project_space
+  - domain_cell
+  - architecture_change_doc_uri
+  - historical_hara_ref
+  - incident_db_ref
+  - functions
+  additionalProperties: true
+context_refs:
+- snapshot:${architecture_change_doc_uri}
+- mcp:alm#get_hara
+- mcp:incident#query
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - arch
+  - hara
+  - incidents
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - hara-candidates.xlsx
+  - safety-case-draft.md
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: hara_draft
+  fan_out: functions
+  inputs:
+    arch: s1.arch
+    hara: s1.hara
+    incidents: s1.incidents
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - draft-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - hara-candidates.xlsx
+    prompt: 附历史来源与差异，不复制评分；标注需 HARA 评审会确认
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - hara-candidates.xlsx
+    - safety-case-draft.md
+    - draft-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

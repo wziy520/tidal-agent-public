@@ -1,0 +1,31 @@
+name: 10k-prod-real
+description: >-
+  生产 10k 真实 Job 压测：10,000 个 Kueue suspended Job 同时排队，
+  配额只允许约 1,000 个运行；用于在 ≥50 节点预发/生产集群验证
+  apiserver/etcd/Kueue 在 10k 规模下的排队、准入与完成回写。
+  仅能通过 scripts/production_10k_loadtest.sh 或
+  loadgen --production --confirm-production 运行。
+profile:
+  tenants: 200
+  tasks: 10000
+  initial_backlog: 10000
+  rate_per_s: 100.0
+  burst_rate_per_s: 200.0
+  ramp_s: 0
+  steady_s: 7200
+  burst_s: 0
+  max_running: 1000
+  admission_interval_s: 5
+  batch_max: 1000
+  seed: 42
+  zipf_s: 1.1
+  duration_median_s: 60
+  duration_sigma: 0.4
+  deadline_ratio: 0.0
+  retryable_fail_rate: 0.0
+  fatal_fail_rate: 0.0
+  max_attempts: 3
+  max_preemptions: 0
+  preempt_interval_s: 600
+  preempt_fraction: 0.0
+  window_open: true

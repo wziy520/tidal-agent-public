@@ -1,0 +1,62 @@
+route:
+  receiver: default
+  group_by: [cluster, service, severity]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - matchers: ['severity="P0"']
+      receiver: pager
+      repeat_interval: 1h
+    - matchers: ['severity="P1"']
+      receiver: oncall-im
+      repeat_interval: 4h
+    - matchers: ['severity="P2"']
+      receiver: ticket
+      repeat_interval: 24h
+    # E5: DR / data-service alerts always reach the on-call rotation even when
+    # a lower severity would otherwise be ticketed only.
+    - matchers: ['alertname=~"BackupFailed|WALArchiveLag|PGReplicationLag|RedisFailover"']
+      receiver: oncall-im
+      continue: true
+inhibit_rules:
+  - source_matchers: ['alertname="TidalClusterDown"']
+    target_matchers: ['severity=~"P0|P1"']
+    equal: [cluster]
+  - source_matchers: ['alertname="InferenceTTFTBreach"']
+    target_matchers: ['alertname=~"TidalTaskFailed|TidalTaskSlow"']
+    equal: [cluster]
+  - source_matchers: ['alertname="NodeNotReady"']
+    target_matchers: ['severity=~"P1|P2"']
+    equal: [node]
+  - source_matchers: ['alertname="HeadroomStale"']
+    target_matchers: ['alertname="HeadroomLow"']
+    equal: [cluster]
+  - source_matchers: ['alertname="MaintenanceSilence"']
+    target_matchers: ['severity=~"P1|P2"']
+  # E5: root-cause suppression for HA/DR noise.
+  - source_matchers: ['alertname="PGPrimaryDown"']
+    target_matchers: ['alertname=~"PGReplicationLag|WALArchiveLag"']
+    equal: [cluster]
+  - source_matchers: ['alertname="BackupFailed"']
+    target_matchers: ['alertname="WALArchiveLag"']
+    equal: [cluster]
+  - source_matchers: ['alertname="RedisFailover"']
+    target_matchers: ['alertname="RedisDown"']
+    equal: [cluster]
+  - source_matchers: ['alertname="MaintenanceSilence"']
+    target_matchers: ['alertname=~"BackupFailed|WALArchiveLag|PGReplicationLag"']
+    equal: [cluster]
+receivers:
+  - name: default
+    webhook_configs:
+      - url: http://alertmanager-webhook.monitoring:8080/default
+  - name: pager
+    webhook_configs:
+      - url: http://alertmanager-webhook.monitoring:8080/pager
+  - name: oncall-im
+    webhook_configs:
+      - url: http://alertmanager-webhook.monitoring:8080/im
+  - name: ticket
+    webhook_configs:
+      - url: http://alertmanager-webhook.monitoring:8080/ticket

@@ -1,0 +1,109 @@
+id: US-458
+title: 里程碑风险扫描
+task_type: data
+priority: P1
+params_schema:
+  project_ids:
+    type: list[str]
+    min: 1
+    max: 100
+  as_of:
+    type: date
+    default: today
+  risk_windows_days:
+    type: int
+    default: 30
+context_refs:
+- mcp://M-06/project-system/milestones?projects=${project_ids}
+- mcp://M-11/tickets?projects=${project_ids}&status=open
+- mcp://M-04/plm/dependencies?projects=${project_ids}
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - milestones
+  - tickets
+  - dependencies
+  retry: 2
+  ckpt: false
+  in:
+    project_ids: ${project_ids}
+    as_of: ${as_of}
+- id: s2
+  type: milestone_risk_scan
+  uses: domain.milestone_risk_scan
+  out:
+  - risk_json
+  - missing_sources
+  retry: 1
+  ckpt: false
+  needs:
+  - s1
+  in:
+    milestones: ${milestones}
+    tickets: ${tickets}
+    dependencies: ${dependencies}
+    risk_windows_days: ${risk_windows_days}
+- id: s3
+  type: llm_infer
+  uses: common.llm_infer
+  needs:
+  - s2
+  out:
+  - meeting_material_md
+  retry: 2
+  ckpt: true
+  in:
+    risk_json: ${risk_json}
+    prompt: 基于上游输入生成 meeting_material_md；仅引用给定材料，禁止臆造数据。
+- id: s4
+  type: doc_transform
+  uses: common.doc_transform
+  needs:
+  - s3
+  out:
+  - docx_ref
+  retry: 2
+  ckpt: true
+  in:
+    meeting_material_md: ${meeting_material_md}
+- id: s5
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s3
+  - s4
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    risk_json: ${risk_json}
+    meeting_material_md: ${meeting_material_md}
+    docx_ref: ${docx_ref}
+    missing_sources: ${missing_sources}
+- id: s6
+  type: notify
+  uses: common.notify
+  needs:
+  - s5
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+- file_sync
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - im
+  - inapp
+clearance: L2
+domains:
+- support
+checkpoint: 无需检查点；数据不足时列出缺失源，不编造进度

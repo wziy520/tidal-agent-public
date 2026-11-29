@@ -1,0 +1,108 @@
+id: US-412
+title: 论文基线复现工程化
+task_type: code_dev
+priority: P2
+params_schema:
+  paper_notes_uri:
+    type: s3_uri
+  dataset_ref:
+    type: DatasetRef
+  target_metrics:
+    type: dict
+  smoke_fraction:
+    type: float
+    default: 0.01
+context_refs:
+- mcp://M-08/data-platform/datasets/${dataset_ref}?mount=ro
+- mcp://M-01/git/repro-template?ro=true
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - notes
+  - dataset_schema
+  retry: 2
+  ckpt: false
+  in:
+    paper_notes_uri: ${paper_notes_uri}
+    dataset_ref: ${dataset_ref}
+- id: s2
+  type: paper_repro
+  uses: domain.paper_repro
+  out:
+  - scripts_patch
+  - readme_md
+  retry: 1
+  ckpt: per stage
+  needs:
+  - s1
+  in:
+    notes: ${notes}
+    dataset_schema: ${dataset_schema}
+- id: s3
+  type: code_run
+  uses: common.code_run
+  needs:
+  - s2
+  out:
+  - smoke_log
+  - smoke_ok
+  retry: 1
+  ckpt: true
+  in:
+    scripts_patch: ${scripts_patch}
+    smoke_fraction: ${smoke_fraction}
+    command:
+    - pytest
+    - -q
+    timeout_s: 600
+- id: s4
+  type: llm_infer
+  uses: common.llm_infer
+  needs:
+  - s3
+  out:
+  - bias_analysis_md
+  retry: 2
+  ckpt: true
+  in:
+    smoke_log: ${smoke_log}
+    target_metrics: ${target_metrics}
+    prompt: 基于上游输入生成 bias_analysis_md；仅引用给定材料，禁止臆造数据。
+- id: s5
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s4
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    scripts_patch: ${scripts_patch}
+    readme_md: ${readme_md}
+    bias_analysis_md: ${bias_analysis_md}
+- id: s6
+  type: notify
+  uses: common.notify
+  needs:
+  - s5
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+- git_push
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L3
+domains:
+- algorithm
+checkpoint: 按阶段检查点；试跑失败显式报告，不静默成功

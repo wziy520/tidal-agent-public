@@ -1,0 +1,16 @@
+apiVersion: v2
+name: tidal-agent
+description: TidalAgent control plane (6 services + console) with Kueue/Koordinator contracts
+type: application
+version: 0.2.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.29.0-0"
+keywords:
+  - tidal
+  - agent
+  - scheduling
+  - kueue
+maintainers:
+  - name: TidalAgent Platform Team
+annotations:
+  tidal.io/spec: plans/specs/06-deployment-observability.md

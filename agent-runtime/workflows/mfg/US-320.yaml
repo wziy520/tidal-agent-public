@@ -1,0 +1,177 @@
+id: US-320
+title: 竞品 NVH 对标与目标值建议
+task_type: review
+domain_cell: rnd
+priority: P1
+clearance: L2
+window: rnd-default
+version: 1
+checkpoint: step-level(per_competitor)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - rnd
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    competitor_ids:
+      type: array
+      items:
+        type: string
+      minItems: 1
+      maxItems: 10
+    internal_models:
+      type: array
+      items:
+        type: string
+    conditions:
+      type: array
+      items:
+        type: string
+        enum:
+        - idle
+        - accel
+        - road_noise
+        - wind_noise
+    percentiles:
+      type: array
+      items:
+        type: integer
+      default:
+      - 5
+      - 50
+      - 95
+    source_license_required:
+      type: boolean
+      default: true
+  required:
+  - project_space
+  - domain_cell
+  - competitor_ids
+  - internal_models
+  - conditions
+  additionalProperties: true
+context_refs:
+- mcp:competitor#query
+- mcp:testdata#query
+- mcp:plm#get_target
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - competitors
+  - internal
+  - targets
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+    license_filter: ${source_license_required}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - benchmark.xlsx
+  - targets.md
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: benchmark_matrix
+  inputs:
+    profile: nvh
+    competitors: s1.competitors
+    internal: s1.internal
+    conditions: ${conditions}
+    percentiles: ${percentiles}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - target-narrative.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - benchmark.xlsx
+    - targets.md
+    prompt: 非授权渠道数据不纳入并说明合规限制；目标值附达成率与风险
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - benchmark.xlsx
+    - targets.md
+    - target-narrative.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+- kind: file_sync
+  path_prefix: u/US-320
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

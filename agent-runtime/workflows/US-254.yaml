@@ -1,0 +1,96 @@
+id: US-254
+title: 制度执行一致性扫描
+task_type: review
+domain_cell: periodic
+priority: P1
+clearance: L2
+window: periodic-window
+version: 2
+checkpoint: step-level(per_run)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+    domain_cell:
+      type: string
+    rules:
+      type: array
+      items:
+        type: string
+    doc_kind:
+      type: string
+    scope:
+      type: string
+    policy_scope:
+      type: string
+  additionalProperties: true
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - policy-documents.json
+  checkpoint: true
+  retry: 2
+  type: data_query
+  inputs:
+    sql: SELECT policy_id, title, version, effective_at, owner_unit FROM gov.policies ORDER BY policy_id
+    max_rows: 2000
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - execution-records.json
+  checkpoint: true
+  retry: 2
+  type: data_query
+  inputs:
+    sql: SELECT policy_id, record_id, executed_at, executor_uid, evidence_uri FROM gov.execution_records WHERE executed_at >= current_date - interval '30 days' ORDER BY executed_at DESC
+    max_rows: 5000
+- id: s3
+  depends_on:
+  - s1
+  - s2
+  outputs:
+  - consistency-deviations.json
+  - consistency-review.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    prompt: 对照 ${s1.row_count} 份制度文本与 ${s2.row_count} 条执行记录，扫描执行一致性，列出偏差项、证据链接、风险等级与整改建议，证据不足时明确标注需人工复核。
+    artifacts:
+    - policy-documents.json
+    - execution-records.json
+    temperature: 0.1
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - consistency-deviations.json
+    - consistency-review.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+- kind: file_sync
+  path_prefix: periodic/US-254
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

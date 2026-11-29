@@ -1,0 +1,164 @@
+id: US-310
+title: PFMEA 草稿与历史失效复用
+task_type: doc
+domain_cell: rnd
+priority: P1
+clearance: L3
+window: rnd-default
+version: 1
+checkpoint: step-level(per_process)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - rnd
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    process_types:
+      type: array
+      items:
+        type: string
+      minItems: 1
+      maxItems: 80
+    history_scope:
+      type: string
+      enum:
+      - project
+      - bu
+      - group
+      default: bu
+    min_confidence:
+      type: number
+      minimum: 0
+      maximum: 1
+      default: 0.6
+    s_o_d_suggest:
+      type: boolean
+      default: true
+  required:
+  - project_space
+  - domain_cell
+  - process_types
+  additionalProperties: true
+context_refs:
+- mcp:qms#get_8d
+- mcp:plm#get_pfmea_history
+- mcp:knowledgebase#search
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - history_8d
+  - history_pfmea
+  - kb
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+    scope: ${history_scope}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - pfmea-draft.xlsx
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: pfmea_draft
+  fan_out: process_types
+  inputs:
+    history:
+    - s1.history_8d
+    - s1.history_pfmea
+    kb: s1.kb
+    min_conf: ${min_confidence}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - draft-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - pfmea-draft.xlsx
+    prompt: 附来源(项目/年份/8D)，S/O/D 标注需工艺与质量确认
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - pfmea-draft.xlsx
+    - draft-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+- kind: file_sync
+  path_prefix: u/US-310
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

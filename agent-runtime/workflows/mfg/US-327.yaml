@@ -1,0 +1,168 @@
+id: US-327
+title: 多语言手册草稿与术语一致性
+task_type: doc
+domain_cell: rnd
+priority: P1
+clearance: L2
+window: rnd-default
+version: 1
+checkpoint: step-level(per_language)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - rnd
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    source_revision_uri:
+      type: string
+      format: uri
+    target_languages:
+      type: array
+      items:
+        type: string
+        enum:
+        - en
+        - th
+        - es
+        - pt
+        - de
+        - fr
+        - ja
+        - ko
+    glossary_uri:
+      type: string
+      format: uri
+    warning_template_ref:
+      type: string
+    auto_publish:
+      type: boolean
+      default: false
+  required:
+  - project_space
+  - domain_cell
+  - source_revision_uri
+  - target_languages
+  - glossary_uri
+  - warning_template_ref
+  additionalProperties: true
+context_refs:
+- snapshot:${source_revision_uri}
+- snapshot:${glossary_uri}
+- mcp:doclib#get_document
+- mcp:translation#get_terms
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - source
+  - glossary
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - drafts/
+  - terminology-issues.csv
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: multilingual_draft
+  fan_out: target_languages
+  inputs:
+    source: s1.source
+    glossary: s1.glossary
+    template: ${warning_template_ref}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - terminology-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - terminology-issues.csv
+    prompt: 未知术语保留原文并列入待确认；警告语必须匹配受控模板
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - terminology-issues.csv
+    - terminology-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+- kind: file_sync
+  path_prefix: u/US-327
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

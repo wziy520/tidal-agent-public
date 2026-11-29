@@ -1,0 +1,107 @@
+id: US-410
+title: 专利交底书技术方案初稿
+task_type: doc
+priority: P1
+params_schema:
+  scheme_doc_uri:
+    type: s3_uri
+  experiment_metrics:
+    type: s3_uri
+  template:
+    type: enum
+    default: patent_disclosure
+  search_patents:
+    type: bool
+    default: false
+context_refs:
+- mcp://M-09/patent/internal?query=${scheme_doc_uri}&ro=true
+- mcp://M-10/wiki/templates/patent-disclosure
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - source_text
+  - metrics_rows
+  retry: 2
+  ckpt: false
+  in:
+    scheme_doc_uri: ${scheme_doc_uri}
+    experiment_metrics: ${experiment_metrics}
+- id: s2
+  type: llm_infer
+  uses: common.llm_infer
+  out:
+  - draft_md
+  retry: 2
+  ckpt: per chapter
+  needs:
+  - s1
+  in:
+    source_text: ${source_text}
+    metrics_rows: ${metrics_rows}
+    template: ${template}
+    prompt: 基于上游输入生成 draft_md；仅引用给定材料，禁止臆造数据。
+- id: s3
+  type: code_run
+  uses: domain.citation_check
+  needs:
+  - s2
+  out:
+  - citation_report
+  retry: 1
+  ckpt: true
+  in:
+    draft_md: ${draft_md}
+    metrics_rows: ${metrics_rows}
+- id: s4
+  type: mcp_call
+  uses: common.mcp_call
+  needs:
+  - s2
+  out:
+  - similar_patents
+  retry: 2
+  ckpt: true
+  in:
+    scheme_doc_uri: ${scheme_doc_uri}
+    server: M-09
+    tool: patent/internal
+- id: s5
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s3
+  - s4
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    draft_md: ${draft_md}
+    citation_report: ${citation_report}
+    similar_patents: ${similar_patents}
+- id: s6
+  type: notify
+  uses: common.notify
+  needs:
+  - s5
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+- file_sync
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L3
+domains:
+- algorithm
+- support
+checkpoint: 按章节检查点；输入 L3 → 产物 L2 加水印，禁含权重/数据集绝对路径

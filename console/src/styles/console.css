@@ -1,0 +1,7 @@
+/* 控制台样式入口：按层拆分为基础 / 布局 / 登录 / 审核 / 大盘。 */
+
+@import './base.css';
+@import './layout.css';
+@import './login.css';
+@import './review.css';
+@import './dashboard.css';

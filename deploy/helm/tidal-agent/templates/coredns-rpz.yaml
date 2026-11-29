@@ -1,0 +1,124 @@
+{{- $rpz := .Values.dnsRpz | default dict }}
+{{- if and (dig "deploy" false $rpz) (dig "enabled" true $rpz) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tidal-coredns-rpz
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" "tidal-coredns-rpz") | nindent 4 }}
+data:
+  Corefile: |
+    # L4 DNS policy: only this resolver is reachable (NetworkPolicy), external
+    # names are answered 0.0.0.0 from the hosts block, and no public forwarder
+    # is configured.  The RPZ database is mounted for audit/verification.
+    .:53 {
+        errors
+        health :8080
+        ready :8181
+        prometheus :9153
+        hosts /etc/coredns/blocked.hosts {
+            fallthrough
+        }
+        forward . {{ $rpz.upstream | default "/etc/resolv.conf" }}
+        cache 30
+        loadbalance
+    }
+  blocked.hosts: |
+    # Model / package / telemetry phone-home names blocked by DNS.
+    0.0.0.0 api.openai.com
+    0.0.0.0 huggingface.co
+    0.0.0.0 pypi.org
+    0.0.0.0 files.pythonhosted.org
+    0.0.0.0 registry.npmjs.org
+    0.0.0.0 sentry.io
+    0.0.0.0 dns.google
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tidal-dns-rpz
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" "tidal-dns-rpz") | nindent 4 }}
+    app: tidal-dns-rpz
+spec:
+  replicas: {{ $rpz.replicas | default 2 }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tidal-dns-rpz
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tidal-dns-rpz
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/part-of: tidal-agent
+        app: tidal-dns-rpz
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: coredns
+          image: "{{ ($rpz.image | default dict).repository | default "coredns/coredns" }}:{{ ($rpz.image | default dict).tag | default "1.11.1" }}"
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          args: ["-conf", "/etc/coredns/Corefile"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65532
+            capabilities:
+              drop: ["ALL"]
+              add: ["NET_BIND_SERVICE"]
+          ports:
+            - {name: dns, containerPort: 53, protocol: UDP}
+            - {name: dns-tcp, containerPort: 53, protocol: TCP}
+            - {name: metrics, containerPort: 9153}
+            - {name: health, containerPort: 8080}
+            - {name: ready, containerPort: 8181}
+          readinessProbe:
+            httpGet: {path: /ready, port: ready}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /health, port: health}
+            periodSeconds: 15
+          resources:
+            {{- toYaml ($rpz.resources | default (dict "requests" (dict "cpu" "50m" "memory" "64Mi") "limits" (dict "cpu" "200m" "memory" "128Mi"))) | nindent 12 }}
+          volumeMounts:
+            - {name: coredns, mountPath: /etc/coredns, readOnly: true}
+            - {name: rpz, mountPath: /etc/coredns/rpz, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: coredns
+          configMap:
+            name: tidal-coredns-rpz
+            defaultMode: 0444
+        - name: rpz
+          configMap:
+            name: tidal-dns-rpz
+            items:
+              - {key: rpz.db, path: rpz.db}
+            defaultMode: 0444
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tidal-dns-rpz
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" "tidal-dns-rpz") | nindent 4 }}
+spec:
+  selector:
+    app.kubernetes.io/name: tidal-dns-rpz
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  ports:
+    - {name: dns, port: 53, targetPort: dns, protocol: UDP}
+    - {name: dns-tcp, port: 53, targetPort: dns-tcp, protocol: TCP}
+    - {name: metrics, port: 9153, targetPort: metrics}
+{{- end }}

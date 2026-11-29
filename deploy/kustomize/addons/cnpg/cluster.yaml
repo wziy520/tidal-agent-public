@@ -1,0 +1,73 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: tidal-pg
+  namespace: tidal-system
+  labels:
+    app.kubernetes.io/name: tidal-pg
+    app.kubernetes.io/part-of: tidal-agent
+    tidal.io/role: postgresql
+spec:
+  # Three synchronous copies: one primary + two standbys, at least one
+  # synchronous standby must acknowledge every commit (RPO 0 for ack'd txns).
+  instances: 3
+  imageName: ghcr.io/cloudnative-pg/postgresql:16
+  primaryUpdateStrategy: unsupervised
+  primaryUpdateMethod: switchover
+  failoverDelay: 0
+  switchoverDelay: 60
+  minSyncReplicas: 1
+  maxSyncReplicas: 1
+  enablePDB: true
+  storage:
+    size: 500Gi
+    storageClass: local-nvme
+  resources:
+    requests: {cpu: "4", memory: 16Gi}
+    limits: {cpu: "8", memory: 32Gi}
+  affinity:
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          podAffinityTerm:
+            topologyKey: kubernetes.io/hostname
+            labelSelector:
+              matchLabels:
+                cnpg.io/cluster: tidal-pg
+  bootstrap:
+    initdb:
+      encoding: UTF8
+      dataChecksums: true
+  postgresql:
+    parameters:
+      synchronous_commit: remote_apply
+      wal_level: logical
+      archive_mode: "on"
+      archive_timeout: "60s"
+      max_connections: "500"
+      max_slot_wal_keep_size: "10GB"
+      wal_compression: "on"
+      checkpoint_timeout: "15min"
+      max_wal_size: "8GB"
+  monitoring:
+    enablePodMonitor: true
+  backup:
+    retentionPolicy: "30d"
+    barmanObjectStore:
+      destinationPath: s3://tidal-backup/pg
+      endpointURL: https://s3.internal
+      s3Credentials:
+        accessKeyId:
+          name: tidal-backup-s3
+          key: ACCESS_KEY_ID
+        secretAccessKey:
+          name: tidal-backup-s3
+          key: SECRET_ACCESS_KEY
+      wal:
+        compression: gzip
+        encryption: AES256
+        maxParallel: 4
+      data:
+        compression: gzip
+        encryption: AES256
+        jobs: 4

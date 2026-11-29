@@ -1,0 +1,55 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Plain manifests keep `kubectl kustomize` fully offline (no helm binary).
+# The Helm-native equivalent is deploy/helm/tidal-agent; overlays only patch
+# the fields that differ per environment.
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - serviceaccounts.yaml
+  - services.yaml
+  - deployments.yaml
+  - scheduling.yaml
+# E5: control-plane resilience applied uniformly (Helm path uses _helpers.tpl).
+patches:
+  - target:
+      kind: Deployment
+    patch: |-
+      - op: add
+        path: /spec/template/spec/priorityClassName
+        value: tidal-control-plane
+      - op: add
+        path: /spec/template/spec/terminationGracePeriodSeconds
+        value: 60
+      - op: add
+        path: /spec/template/spec/containers/0/lifecycle
+        value:
+          preStop:
+            exec:
+              command: ["sh", "-c", "sleep 5"]
+  - target:
+      kind: Deployment
+      name: "tidal-(apiserver|scheduler|runner|watchdog|model-gateway|mcp-gateway)"
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/startupProbe
+        value:
+          httpGet:
+            path: /healthz
+            port: http
+          periodSeconds: 2
+          timeoutSeconds: 2
+          failureThreshold: 30
+  - target:
+      kind: Deployment
+      name: tidal-console
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/startupProbe
+        value:
+          httpGet:
+            path: /
+            port: http
+          periodSeconds: 2
+          timeoutSeconds: 2
+          failureThreshold: 30

@@ -1,0 +1,170 @@
+id: US-353
+title: 车型 BOM 成本拆解与工厂差异
+task_type: data
+domain_cell: corp
+priority: P0
+clearance: L3
+window: corp-window
+version: 1
+checkpoint: step-level(per_model)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - corp
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    vehicle_model:
+      type: string
+    bom_cost_uri:
+      type: string
+      format: uri
+    labor_rate_ref:
+      type: string
+    factories:
+      type: array
+      items:
+        type: string
+    estimate_policy:
+      type: string
+      enum:
+      - mark_estimate
+      default: mark_estimate
+  required:
+  - project_space
+  - domain_cell
+  - vehicle_model
+  - bom_cost_uri
+  - labor_rate_ref
+  - factories
+  additionalProperties: true
+context_refs:
+- snapshot:${bom_cost_uri}
+- mcp:erp#get_bom_cost
+- mcp:plm#get_bom
+- mcp:mes#get_labor
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - bom_cost
+  - labor
+  - factories
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - cost-breakdown.xlsx
+  - plant-diff.md
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: cost_analysis
+  fan_out: factories
+  inputs:
+    mode: breakdown
+    model: ${vehicle_model}
+    bom: s1.bom_cost
+    labor: s1.labor
+    factories: s1.factories
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - cost-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - cost-breakdown.xlsx
+    - plant-diff.md
+    prompt: 材料/人工/制造/物流四层；工厂差异>10% 给费率/良率/运距归因；缺失标估算区间
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - cost-breakdown.xlsx
+    - plant-diff.md
+    - cost-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs:
+  - approval_record
+  checkpoint: true
+  retry: 2
+  type: approval_gate
+  inputs:
+    policy: two_party
+    approvers:
+    - role:domain-owner
+    - role:security-officer
+    action: US-353-release
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - task.preempted
+  channels:
+  - im
+  - inapp

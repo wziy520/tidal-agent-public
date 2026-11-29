@@ -1,0 +1,211 @@
+rule_files:
+  - ../rules/tidal-ha.yaml
+evaluation_interval: 1m
+tests:
+  - name: runner not ready fires when ready replicas drop below one
+    interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_ready{namespace="tidal-system", deployment="tidal-runner"}'
+        values: '0x6'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: RunnerNotReady
+        exp_alerts:
+          - exp_labels:
+              severity: P0
+              service: runner
+            exp_annotations:
+              summary: "runner 就绪副本 <1 超过 2 分钟（/readyz 失败或依赖缺失）"
+              runbook: "https://runbook.internal/tidal#runner-not-ready"
+
+  - name: stale policy bundle fires
+    interval: 1m
+    input_series:
+      - series: 'policy_bundle_age_seconds'
+        values: '90000x16'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: PolicyBundleStale
+        exp_alerts:
+          - exp_labels:
+              severity: P1
+              service: policy
+            exp_annotations:
+              summary: "策略 bundle 年龄 >24h 或验签失败"
+              runbook: "https://runbook.internal/tidal#policy-bundle-stale"
+
+  - name: policy deny spike fires above one per second
+    interval: 1m
+    input_series:
+      - series: 'policy_decisions_total{hard_deny="true", pep="submit"}'
+        values: '0+120x14'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PolicyDenySpike
+        exp_alerts:
+          - exp_labels:
+              severity: P1
+              service: policy
+            exp_annotations:
+              summary: "硬拒绝/越权拒绝 5 分钟速率异常升高"
+              runbook: "https://runbook.internal/tidal#policy-deny-spike"
+
+  - name: budget unavailable fires on any failure
+    interval: 1m
+    input_series:
+      - series: 'mgw_budget_unavailable_total'
+        values: '0+10x8'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: BudgetUnavailable
+        exp_alerts:
+          - exp_labels:
+              severity: P1
+              service: model-gateway
+            exp_annotations:
+              summary: "Redis/PG 预算不可用 >1 分钟（fail-closed）"
+              runbook: "https://runbook.internal/tidal#budget-unavailable"
+
+  - name: lease expiry surge fires above ten revocations
+    interval: 1m
+    input_series:
+      - series: 'credential_lease_revoke_total{reason="expired"}'
+        values: '0+20x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LeaseExpirySurge
+        exp_alerts:
+          - exp_labels:
+              severity: P2
+              service: vault
+            exp_annotations:
+              summary: "凭据租约过期/吊销异常升高"
+              runbook: "https://runbook.internal/tidal#lease-expiry-surge"
+
+  - name: audit anchor stale fires after twenty six hours
+    interval: 1m
+    input_series:
+      - series: 'audit_anchor_age_seconds'
+        values: '100000x18'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: AuditAnchorFailed
+        exp_alerts:
+          - exp_labels:
+              severity: P0
+              service: audit
+            exp_annotations:
+              summary: "Merkle 锚定失败或锚点年龄 >26h"
+              runbook: "https://runbook.internal/tidal#audit-anchor-failed"
+
+  - name: stuck partial changeset fires after a day
+    interval: 1m
+    input_series:
+      - series: 'changeset_plan_oldest_partial_age_seconds'
+        values: '90000x18'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: ChangesetPartialStuck
+        exp_alerts:
+          - exp_labels:
+              severity: P2
+              service: distributor
+            exp_annotations:
+              summary: "partial 分发计划 >24h 未收敛"
+              runbook: "https://runbook.internal/tidal#changeset-partial-stuck"
+
+  - name: backup failed fires when last success is too old
+    interval: 1m
+    input_series:
+      - series: 'backup_last_success_timestamp'
+        values: '-200000x12'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: BackupFailed
+        exp_alerts:
+          - exp_labels:
+              severity: P0
+              service: backup
+            exp_annotations:
+              summary: "备份失败或最近成功备份 >26h"
+              runbook: "https://runbook.internal/tidal#backup-failed"
+
+  - name: wal archive lag fires above fifteen minutes
+    interval: 1m
+    input_series:
+      - series: 'wal_archive_lag_seconds'
+        values: '1000x12'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: WALArchiveLag
+        exp_alerts:
+          - exp_labels:
+              severity: P1
+              service: postgresql
+            exp_annotations:
+              summary: "WAL 归档延迟 >15 分钟"
+              runbook: "https://runbook.internal/tidal#wal-archive-lag"
+
+  - name: pg replication lag fires above thirty seconds
+    interval: 1m
+    input_series:
+      - series: 'pg_replication_lag_seconds'
+        values: '60x8'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: PGReplicationLag
+        exp_alerts:
+          - exp_labels:
+              severity: P1
+              service: postgresql
+            exp_annotations:
+              summary: "PostgreSQL 复制延迟 >30 秒"
+              runbook: "https://runbook.internal/tidal#pg-replication-lag"
+
+  - name: redis failover event fires
+    interval: 1m
+    input_series:
+      - series: 'redis_sentinel_failover_total'
+        values: '0+1x20'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: RedisFailover
+        exp_alerts:
+          - exp_labels:
+              severity: P1
+              service: redis
+            exp_annotations:
+              summary: "Redis Sentinel 发生主备切换"
+              runbook: "https://runbook.internal/tidal#redis-failover"
+
+  - name: egress denied spike fires above ten per second
+    interval: 1m
+    input_series:
+      - series: 'egress_denied_total{layer="cilium"}'
+        values: '0+1200x14'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: EgressDeniedSpike
+        exp_alerts:
+          - exp_labels:
+              severity: P1
+              service: security
+            exp_annotations:
+              summary: "egress 拒绝速率异常升高（疑似逃逸/配置错误）"
+              runbook: "https://runbook.internal/tidal#egress-denied-spike"
+
+  - name: certificate expiry fires under thirty days
+    interval: 1m
+    input_series:
+      - series: 'certmanager_certificate_expiration_time_seconds'
+        values: '0x8'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: CertificateExpiry
+        exp_alerts:
+          - exp_labels:
+              severity: P2
+              service: security
+            exp_annotations:
+              summary: "内部 TLS/客户端证书 <30 天到期"
+              runbook: "https://runbook.internal/tidal#certificate-expiry"

@@ -1,0 +1,84 @@
+id: US-447
+title: 加速寿命数据分析
+task_type: data
+priority: P1
+params_schema:
+  life_data_uri:
+    type: s3_uri
+  distribution:
+    type: enum
+    default: weibull
+  confidence:
+    type: float
+    default: 0.9
+  acceleration_model:
+    type: enum
+    default: arrhenius
+context_refs:
+- mcp://M-19/test-data/reliability?uri=${life_data_uri}&ro=true
+- mcp://M-16/compliance/standards?domain=reliability
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - life_rows
+  - standard_ref
+  retry: 2
+  ckpt: false
+  in:
+    life_data_uri: ${life_data_uri}
+- id: s2
+  type: reliability_weibull
+  uses: domain.reliability_weibull
+  out:
+  - fit_params
+  - mtbf
+  - ci_json
+  - failure_modes
+  retry: 1
+  ckpt: false
+  needs:
+  - s1
+  in:
+    life_rows: ${life_rows}
+    distribution: ${distribution}
+    confidence: ${confidence}
+    acceleration_model: ${acceleration_model}
+- id: s3
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s2
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    fit_params: ${fit_params}
+    mtbf: ${mtbf}
+    ci_json: ${ci_json}
+    failure_modes: ${failure_modes}
+- id: s4
+  type: notify
+  uses: common.notify
+  needs:
+  - s3
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - data_quality_warning
+  channels:
+  - inapp
+clearance: L2
+domains:
+- verification
+checkpoint: 无需检查点；样本量不足标「置信度不足」；异常点单列并说明剔除理由

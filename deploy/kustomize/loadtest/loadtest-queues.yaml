@@ -1,0 +1,59 @@
+# Dedicated Kueue queue for the 10k production load test.
+#
+# Quota deliberately admits ~1,000 running Jobs (1,000 x 50m CPU = 50 CPU,
+# 1,000 x 32Mi = 32Gi) while the remaining ~9,000 suspended Jobs stay pending.
+# Label the dedicated workers with `tidal.io/loadtest=true`; never mix load-test
+# Jobs into the production tidal-cq cohort.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tidal-loadtest
+  labels:
+    app.kubernetes.io/part-of: tidal-loadtest
+    tidal.io/loadtest: "true"
+---
+apiVersion: kueue.x-k8s.io/v1beta1
+kind: ResourceFlavor
+metadata:
+  name: tidal-loadtest
+  labels:
+    app.kubernetes.io/part-of: tidal-loadtest
+spec:
+  nodeLabels:
+    tidal.io/loadtest: "true"
+  tolerations:
+    - key: tidal.io/loadtest
+      operator: Equal
+      value: "true"
+      effect: NoSchedule
+---
+apiVersion: kueue.x-k8s.io/v1beta1
+kind: ClusterQueue
+metadata:
+  name: tidal-loadtest-cq
+  labels:
+    app.kubernetes.io/part-of: tidal-loadtest
+spec:
+  namespaceSelector: {}
+  cohort: tidal-loadtest
+  resourceGroups:
+    - coveredResources: ["cpu", "memory", "pods"]
+      flavors:
+        - name: tidal-loadtest
+          resources:
+            - {name: "cpu", nominalQuota: "50"}
+            - {name: "memory", nominalQuota: "48Gi"}
+            - {name: "pods", nominalQuota: "1200"}
+  preemption:
+    withinClusterQueue: LowerPriority
+  stopPolicy: None
+---
+apiVersion: kueue.x-k8s.io/v1beta1
+kind: LocalQueue
+metadata:
+  name: tidal-loadtest-lq
+  namespace: tidal-loadtest
+  labels:
+    app.kubernetes.io/part-of: tidal-loadtest
+spec:
+  clusterQueue: tidal-loadtest-cq

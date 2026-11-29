@@ -1,0 +1,174 @@
+id: US-330
+title: 失效电芯 FA 报告与根因候选
+task_type: review
+domain_cell: rnd
+priority: P1
+clearance: L4
+window: rnd-default
+version: 1
+checkpoint: step-level(per_sample)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - rnd
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    failure_sample_ids:
+      type: array
+      items:
+        type: string
+      minItems: 1
+      maxItems: 50
+    lims_scope:
+      type: string
+    sem_eds_uri:
+      type: string
+      format: uri
+    process_record_scope:
+      type: string
+    min_root_causes:
+      type: integer
+      default: 3
+  required:
+  - project_space
+  - domain_cell
+  - failure_sample_ids
+  - lims_scope
+  - sem_eds_uri
+  - process_record_scope
+  additionalProperties: false
+context_refs:
+- mcp:lims#get_experiments
+- snapshot:${sem_eds_uri}
+- mcp:mes#get_process_record
+- mcp:testdata#query
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - records
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+    isolated_tenant: true
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - fa-report.md
+  - root-cause-candidates.csv
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: fa_report_gen
+  fan_out: failure_sample_ids
+  inputs:
+    records: s1.records
+    min_rc: ${min_root_causes}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - rc-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - root-cause-candidates.csv
+    prompt: 涉及工艺参数附工序与窗口；安全失效标三方评审，不判定责任
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - fa-report.md
+    - root-cause-candidates.csv
+    - rc-notes.md
+- id: s4b
+  depends_on:
+  - s4
+  outputs:
+  - approval_record
+  checkpoint: true
+  retry: 2
+  type: approval_gate
+  inputs:
+    policy: four_eyes
+    action: US-330-classified-release
+    approvers:
+    - role:domain-owner
+    - role:security-officer
+    note: L4 涉密产物：双人审批后方可发布
+- id: s5
+  depends_on:
+  - s4b
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+  - email

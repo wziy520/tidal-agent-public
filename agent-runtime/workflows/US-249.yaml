@@ -1,0 +1,83 @@
+id: US-249
+title: 每日经营简报
+task_type: doc
+domain_cell: periodic
+priority: P1
+clearance: L2
+window: periodic-window
+version: 2
+checkpoint: step-level(per_run)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+    domain_cell:
+      type: string
+    rules:
+      type: array
+      items:
+        type: string
+    doc_kind:
+      type: string
+    scope:
+      type: string
+    business_date:
+      type: string
+  additionalProperties: true
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - daily-kpis.json
+  checkpoint: true
+  retry: 2
+  type: data_query
+  inputs:
+    sql: SELECT metric, value, unit, captured_at FROM bi.daily_kpis WHERE captured_at >= current_date - interval '1 day' ORDER BY metric
+    max_rows: 2000
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - daily-brief.md
+  - daily-highlights.json
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    prompt: 基于 ${s1.row_count} 条当日经营指标生成每日经营简报，包含关键指标、异常波动与今日关注事项，语言简洁，不得补造数据。
+    artifacts:
+    - daily-kpis.json
+    temperature: 0.1
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - daily-brief.md
+    - daily-highlights.json
+- id: s4
+  depends_on:
+  - s3
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+- kind: file_sync
+  path_prefix: periodic/US-249
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

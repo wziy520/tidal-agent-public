@@ -1,0 +1,130 @@
+id: US-465
+title: 涉密项目专属租户任务隔离
+task_type: review
+priority: P0
+params_schema:
+  classified_project:
+    type: str
+  workload_ref:
+    type: mcp_ref
+  dual_approval_refs:
+    type: list[uid]
+    min: 2
+    max: 2
+  export_request:
+    type: bool
+    default: false
+context_refs:
+- mcp://M-14/iam/clearance?project=${classified_project}&classified=true
+- mcp://M-01/git/classified/${classified_project}?isolated=true
+- mcp://M-20/hsm/classified-partition?ref_only=true
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - clearance_proof
+  - tenant_policy
+  retry: 1
+  ckpt: false
+  in:
+    classified_project: ${classified_project}
+    dual_approval_refs: ${dual_approval_refs}
+- id: s2
+  type: approval_gate
+  uses: common.approval_gate
+  out:
+  - dual_approval_token
+  retry: 0
+  ckpt: false
+  needs:
+  - s1
+  in:
+    clearance_proof: ${clearance_proof}
+    dual_approval_refs: ${dual_approval_refs}
+    approvers:
+    - role:classified-owner
+    - role:security-officer
+    action: US-465-release
+    policy: four_eyes
+- id: s3
+  type: classified_isolate
+  uses: domain.classified_isolate
+  needs:
+  - s1
+  - s2
+  out:
+  - isolation_proof
+  - workload_result
+  retry: 1
+  ckpt: per task step
+  in:
+    tenant_policy: ${tenant_policy}
+    workload_ref: ${workload_ref}
+    dual_approval_token: ${dual_approval_token}
+- id: s4
+  type: code_run
+  uses: domain.isolation_verify
+  needs:
+  - s3
+  out:
+  - isolation_report
+  retry: 1
+  ckpt: true
+  in:
+    isolation_proof: ${isolation_proof}
+- id: s5
+  type: approval_gate
+  uses: common.approval_gate
+  needs:
+  - s4
+  out:
+  - download_approval
+  retry: 0
+  ckpt: false
+  in:
+    workload_result: ${workload_result}
+    export_request: ${export_request}
+    approvers:
+    - role:classified-owner
+    - role:security-officer
+    action: US-465-release
+    policy: four_eyes
+- id: s6
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s5
+  out:
+  - manifest
+  retry: 1
+  ckpt: false
+  in:
+    workload_result: ${workload_result}
+    isolation_report: ${isolation_report}
+    download_approval: ${download_approval}
+- id: s7
+  type: notify
+  uses: common.notify
+  needs:
+  - s6
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - approval.required
+  - gate.blocked
+  channels:
+  - inapp
+  - email
+clearance: L4
+domains:
+- classified
+checkpoint: 按任务步骤检查点；仅 classified=true 节点池；无公网；镜像/存储/KMS/审计独立

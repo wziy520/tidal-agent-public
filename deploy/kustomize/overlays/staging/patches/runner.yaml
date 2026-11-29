@@ -1,0 +1,13 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tidal-runner
+  namespace: tidal-system
+spec:
+  template:
+    spec:
+      containers:
+        - name: tidal-runner
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {cpu: "1", memory: 1Gi}

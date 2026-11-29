@@ -1,0 +1,185 @@
+id: US-332
+title: AEC-Q 可靠性报告结构化与趋势
+task_type: doc
+domain_cell: semi
+priority: P2
+clearance: L4
+window: semi-window
+version: 1
+checkpoint: step-level(per_device_family)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - semi
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    reliability_pack_uri:
+      type: string
+      format: uri
+    device_families:
+      type: array
+      items:
+        type: string
+    test_types:
+      type: array
+      items:
+        type: string
+        enum:
+        - HTOL
+        - THB
+        - TC
+        - HAST
+    baseline_ref:
+      type: string
+    customer_anonymize:
+      type: boolean
+      default: true
+  required:
+  - project_space
+  - domain_cell
+  - reliability_pack_uri
+  - device_families
+  - test_types
+  - baseline_ref
+  additionalProperties: false
+context_refs:
+- snapshot:${reliability_pack_uri}
+- mcp:reliability#get_report
+- mcp:plm#get_document
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - reports
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - normalized.json
+  checkpoint: true
+  retry: 2
+  type: doc_transform
+  fan_out: reports
+  inputs:
+    inputs: reports
+    target: structured_json
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - reliability-trend.xlsx
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: report_extract
+  inputs:
+    schema: aecq
+    docs: s2.normalized.json
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - trend-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - reliability-trend.xlsx
+    prompt: 异常批次给同工艺批次对比；客户名称脱敏仅留项目代号
+- id: s5
+  depends_on:
+  - s4
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - reliability-trend.xlsx
+    - trend-notes.md
+- id: s4b
+  depends_on:
+  - s5
+  outputs:
+  - approval_record
+  checkpoint: true
+  retry: 2
+  type: approval_gate
+  inputs:
+    policy: four_eyes
+    action: US-332-classified-release
+    approvers:
+    - role:domain-owner
+    - role:security-officer
+    note: L4 涉密产物：双人审批后方可发布
+- id: s6
+  depends_on:
+  - s4b
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

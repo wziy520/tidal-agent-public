@@ -1,0 +1,92 @@
+id: US-420
+title: 时序与资源报告审查（FPGA）
+task_type: code_eval
+priority: P1
+params_schema:
+  rtl_repo:
+    type: RepoRef
+  constraints_uri:
+    type: s3_uri
+  target_part:
+    type: str
+  license_pool:
+    type: mcp_ref
+context_refs:
+- mcp://M-01/git/repos/${rtl_repo.url}?ref=${rtl_repo.ref}&ro=true
+- mcp://M-17/eda/licenses?pool=${license_pool}
+steps:
+- id: s1
+  type: git_clone
+  uses: common.git_clone
+  out:
+  - workspace
+  retry: 2
+  ckpt: false
+  in:
+    rtl_repo: ${rtl_repo}
+    repo: ${rtl_repo}
+- id: s2
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - constraints
+  - license_state
+  retry: 2
+  ckpt: false
+  needs:
+  - s1
+  in:
+    constraints_uri: ${constraints_uri}
+    license_pool: ${license_pool}
+- id: s3
+  type: fpga_impl_review
+  uses: domain.fpga_impl_review
+  needs:
+  - s1
+  - s2
+  out:
+  - timing_json
+  - resource_json
+  - cdc_json
+  retry: 1
+  ckpt: 'per stage: synth/impl/sta'
+  in:
+    workspace: ${workspace}
+    constraints: ${constraints}
+    target_part: ${target_part}
+    license_state: ${license_state}
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    timing_json: ${timing_json}
+    resource_json: ${resource_json}
+    cdc_json: ${cdc_json}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L2
+domains:
+- firmware
+checkpoint: 按阶段检查点；License 不足为 QUEUED（非失败），显示预计等待

@@ -1,0 +1,92 @@
+id: US-454
+title: 专利检索与新颖性初筛
+task_type: review
+priority: P1
+params_schema:
+  disclosure_points_uri:
+    type: s3_uri
+  keywords:
+    type: list[str]
+    max: 50
+  top_k:
+    type: int
+    default: 20
+    le: 50
+  scope:
+    type: enum
+    default: internal_plus_licensed
+context_refs:
+- mcp://M-09/patent/internal?scope=${scope}&ro=true
+- mcp://M-09/patent/licensed-mirror?query=${keywords}
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - disclosure
+  - patent_candidates
+  retry: 2
+  ckpt: false
+  in:
+    disclosure_points_uri: ${disclosure_points_uri}
+    keywords: ${keywords}
+- id: s2
+  type: patent_search
+  uses: domain.patent_search
+  out:
+  - similar_patents_jsonl
+  retry: 1
+  ckpt: per chapter
+  needs:
+  - s1
+  in:
+    disclosure: ${disclosure}
+    patent_candidates: ${patent_candidates}
+    top_k: ${top_k}
+- id: s3
+  type: llm_infer
+  uses: common.llm_infer
+  needs:
+  - s2
+  out:
+  - novelty_report_md
+  retry: 2
+  ckpt: true
+  in:
+    similar_patents_jsonl: ${similar_patents_jsonl}
+    disclosure: ${disclosure}
+    prompt: 基于上游输入生成 novelty_report_md；仅引用给定材料，禁止臆造数据。
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    similar_patents_jsonl: ${similar_patents_jsonl}
+    novelty_report_md: ${novelty_report_md}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L2
+domains:
+- support
+checkpoint: 按章节检查点；结果为空须写明检索范围与时间，不宣称绝对新颖；未公开专利标「不可见」

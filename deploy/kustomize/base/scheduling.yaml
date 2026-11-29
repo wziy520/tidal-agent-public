@@ -1,0 +1,86 @@
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: tidal-control-plane
+value: 200
+globalDefault: false
+preemptionPolicy: PreemptLowerPriority
+description: TidalAgent control-plane services (E5, higher than agent pods).
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: inference
+value: 500000
+globalDefault: false
+preemptionPolicy: PreemptLowerPriority
+description: TidalAgent inference workloads.
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: training
+value: 1000000
+globalDefault: false
+preemptionPolicy: PreemptLowerPriority
+description: TidalAgent training workloads.
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: tidal-agent
+value: 100
+globalDefault: false
+preemptionPolicy: PreemptLowerPriority
+description: TidalAgent sandboxed agent pods.
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: tidal-agent-spot
+value: 50
+globalDefault: false
+preemptionPolicy: Never
+description: Optional spot agent tasks.
+---
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: gvisor
+handler: runsc
+scheduling:
+  nodeSelector: {tidal.io/sandbox: gvisor}
+---
+apiVersion: kueue.x-k8s.io/v1beta1
+kind: ResourceFlavor
+metadata:
+  name: tidal-default
+spec:
+  nodeLabels: {tidal.io/agent-allowed: "true"}
+---
+apiVersion: kueue.x-k8s.io/v1beta1
+kind: ClusterQueue
+metadata:
+  name: tidal-cq
+spec:
+  namespaceSelector: {}
+  cohort: tidal
+  queueingStrategy: BestEffortFIFO
+  stopPolicy: HoldAndDrain
+  preemption: {withinClusterQueue: LowerPriority}
+  resourceGroups:
+    - coveredResources: ["cpu", "memory", "pods"]
+      flavors:
+        - name: tidal-default
+          resources:
+            - {name: cpu, nominalQuota: "20000", borrowingLimit: "60000"}
+            - {name: memory, nominalQuota: "40Ti"}
+            - {name: pods, nominalQuota: "12000"}
+---
+apiVersion: kueue.x-k8s.io/v1beta1
+kind: LocalQueue
+metadata:
+  name: tidal-lq
+  namespace: tidal-system
+spec:
+  clusterQueue: tidal-cq

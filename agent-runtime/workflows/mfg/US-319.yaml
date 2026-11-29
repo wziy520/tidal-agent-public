@@ -1,0 +1,162 @@
+id: US-319
+title: NVH 试验报告批量生成与问题聚类
+task_type: doc
+domain_cell: rnd
+priority: P0
+clearance: L2
+window: rnd-default
+version: 1
+checkpoint: step-level(per_project)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - rnd
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    test_data_uri:
+      type: string
+      format: uri
+    report_template_ref:
+      type: string
+    measurement_points:
+      type: array
+      items:
+        type: string
+    freq_bands:
+      type: array
+      items:
+        type: string
+      default:
+      - road_noise
+      - wind_noise
+      - powertrain
+  required:
+  - project_space
+  - domain_cell
+  - test_data_uri
+  - report_template_ref
+  - measurement_points
+  additionalProperties: true
+context_refs:
+- snapshot:${test_data_uri}
+- snapshot:${report_template_ref}
+- mcp:testdata#query
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - data
+  - template
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - nvh-report.pptx
+  - issues.csv
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: nvh_report_gen
+  fan_out: measurement_points
+  inputs:
+    data: s1.data
+    template: s1.template
+    bands: ${freq_bands}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - issue-clusters.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - issues.csv
+    prompt: 聚类路噪/风噪/动力总成；缺背景噪声标数据不完整并跳过结论
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - nvh-report.pptx
+    - issues.csv
+    - issue-clusters.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+- kind: file_sync
+  path_prefix: u/US-319
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - task.preempted
+  channels:
+  - im
+  - inapp

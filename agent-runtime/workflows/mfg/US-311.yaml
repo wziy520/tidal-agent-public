@@ -1,0 +1,179 @@
+id: US-311
+title: 工艺参数窗口统计与跨工厂差异
+task_type: data
+domain_cell: mfg
+priority: P1
+clearance: L3
+window: mfg-lowpeak
+version: 1
+checkpoint: step-level(per_factory|per_param)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - mfg
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    factories:
+      type: array
+      items:
+        type: string
+      minItems: 1
+      maxItems: 10
+    parameters:
+      type: array
+      items:
+        type: string
+      minItems: 1
+      maxItems: 50
+    lookback_days:
+      type: integer
+      minimum: 7
+      maximum: 180
+      default: 90
+    cpk_drift_weeks:
+      type: integer
+      default: 4
+    raw_detail_ttl:
+      type: string
+      enum:
+      - ephemeral_volume
+      default: ephemeral_volume
+  required:
+  - project_space
+  - domain_cell
+  - factories
+  - parameters
+  additionalProperties: true
+context_refs:
+- mcp:mes#get_process_params
+- mcp:spc#query_series
+- mcp:datalake#query
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - dataset_ref
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+    factories: ${factories}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - aggregates.json
+  checkpoint: true
+  retry: 2
+  type: data_query
+  inputs:
+    dataset: s1.dataset_ref
+    readonly: true
+    ttl: ${raw_detail_ttl}
+    sql: SELECT factory, parameter, value, ts FROM process_params
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - parameter-window.md
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: process_statistics_review
+  inputs:
+    mode: window
+    stats: s2.aggregates.json
+    params: ${parameters}
+    drift_weeks: ${cpk_drift_weeks}
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - window-advice.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - parameter-window.md
+    summary_only: true
+    prompt: 只基于聚合统计给漂移预警与原因候选，不调参
+- id: s5
+  depends_on:
+  - s4
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - parameter-window.md
+    - window-advice.md
+- id: s6
+  depends_on:
+  - s5
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - task.preempted
+  channels:
+  - im
+  - inapp

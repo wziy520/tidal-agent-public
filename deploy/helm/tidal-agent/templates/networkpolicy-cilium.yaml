@@ -1,0 +1,131 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $sovereignty := .Values.sovereignty | default dict }}
+{{- $mode := $sovereignty.profile | default "airgap_b" }}
+{{- $bu := $sovereignty.bu | default "platform" }}
+{{- $dnsNamespace := .Values.networkPolicy.dnsNamespace | default "kube-system" }}
+{{- $dnsPodLabel := .Values.networkPolicy.dnsPodLabel | default "kube-dns" }}
+{{- $ntpCidr := .Values.networkPolicy.ntpCidr | default "10.10.0.0/24" }}
+{{- $registryCidr := .Values.networkPolicy.registryCidr | default "10.20.40.0/24" }}
+{{- $objectStorageCidr := .Values.networkPolicy.objectStorageCidr | default "10.20.30.0/24" }}
+# L2 of the five-layer egress model.  The allowlist is exhaustive: Cilium
+# implicitly denies everything not listed once at least one egress rule exists.
+# deny wins over allow, so deny rules must never target the allowlist peers.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: tidal-agent-egress
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" "tidal-agent-egress") | nindent 4 }}
+spec:
+  endpointSelector:
+    matchLabels:
+      tidal.io/managed-by: tidal
+      tidal.io/bu: {{ $bu | quote }}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: {{ $dnsNamespace | quote }}
+            k8s-app: {{ $dnsPodLabel | quote }}
+      toPorts:
+        - ports:
+            - {port: 53, protocol: UDP}
+            - {port: 53, protocol: TCP}
+    - toCIDR:
+        - cidr: {{ $ntpCidr | quote }}
+      toPorts:
+        - ports:
+            - {port: 123, protocol: UDP}
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: {{ .Values.namespace | quote }}
+            app: model-gateway
+      toPorts:
+        - ports:
+            - {port: 8443, protocol: TCP}
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: {{ .Values.namespace | quote }}
+            app: mcp-gateway
+      toPorts:
+        - ports:
+            - {port: 8443, protocol: TCP}
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: {{ .Values.namespace | quote }}
+            app: tidal-runner
+      toPorts:
+        - ports:
+            - {port: 8002, protocol: TCP}
+    - toCIDR:
+        - cidr: {{ $registryCidr | quote }}
+      toPorts:
+        - ports:
+            - {port: 443, protocol: TCP}
+    - toCIDR:
+        - cidr: {{ $objectStorageCidr | quote }}
+      toPorts:
+        - ports:
+            - {port: 9000, protocol: TCP}
+    - toEndpoints:
+        - matchLabels:
+            tidal.io/bu: {{ $bu | quote }}
+    {{- if eq $mode "airgap_b" }}
+    {{- range $sovereignty.externalAllowCidrs | default (list) }}
+    - toCIDR:
+        - cidr: {{ . | quote }}
+      toPorts:
+        - ports:
+            - {port: 443, protocol: TCP}
+    {{- end }}
+    {{- end }}
+    {{- if and (eq $mode "airgap_c") $sovereignty.internetProxyCidr }}
+    - toCIDR:
+        - cidr: {{ $sovereignty.internetProxyCidr | quote }}
+      toPorts:
+        - ports:
+            - {port: {{ $sovereignty.internetProxyPort | default 3128 }}, protocol: TCP}
+    {{- end }}
+  egressDeny:
+    - toCIDR:
+        - cidr: 169.254.0.0/16
+    - toPorts:
+        - ports:
+            - {port: 10250, protocol: TCP}
+            - {port: 2379, protocol: TCP}
+            - {port: 6443, protocol: TCP}
+  ingressDeny:
+    - fromEntities: ["all"]
+---
+# Cross-BU isolation: endpoints carrying another BU label are denied; the
+# platform gateway namespace is labelled `tidal.io/bu=platform` and stays
+# reachable through the explicit allowlist above.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: tidal-cross-bu-deny
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" "tidal-cross-bu-deny") | nindent 4 }}
+spec:
+  endpointSelector:
+    matchLabels:
+      tidal.io/managed-by: tidal
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            tidal.io/bu: {{ $bu | quote }}
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: {{ .Values.namespace | quote }}
+            app: model-gateway
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: {{ .Values.namespace | quote }}
+            app: mcp-gateway
+  egressDeny:
+    - toEndpoints:
+        - matchExpressions:
+            - key: tidal.io/bu
+              operator: NotIn
+              values: [{{ $bu | quote }}, "platform"]
+{{- end }}

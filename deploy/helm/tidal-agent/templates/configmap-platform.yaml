@@ -1,0 +1,95 @@
+{{- $sovereignty := .Values.sovereignty | default dict }}
+{{- $egress := .Values.egressGateway | default dict }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tidal-config
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" "tidal-config") | nindent 4 }}
+data:
+  TIDAL_TZ: {{ .Values.global.timezone | quote }}
+  TIDAL_WEEKDAY_WINDOW: "18:00-08:00"
+  TIDAL_WATERMARK_TRIGGER: "true"
+  TIDAL_WATERMARK_LOW: "0.30"
+  TIDAL_WATERMARK_STREAK: "4"
+  TIDAL_WATERMARK_CLOSE_STREAK: "2"
+  # E1 ABAC: enforce by default (iteration 2 review Top6 #1).  Set
+  # policy.mode=shadow for a canary rollout; "off" is developer-only.
+  TIDAL_POLICY_MODE: {{ .Values.policy.mode | default "enforce" | quote }}
+  TIDAL_POLICY_FAIL_MODE: "closed"
+  TIDAL_NAMESPACE_POOL_MIN: {{ .Values.policy.namespacePoolMin | default 20 | quote }}
+  TIDAL_NAMESPACE_POOL_MAX: {{ .Values.policy.namespacePoolMax | default 5000 | quote }}
+  # P0 (iteration 7): the control-plane image ships the workflow bundle at
+  # /app/workflows; the API server fails closed when this directory is empty
+  # and the runner uses the same catalogue for workflow-aware scheduling.
+  TIDAL_WORKFLOW_DIR: "/app/workflows"
+  TIDAL_RUNNER_WORKFLOW_ROOT: "/app/workflows"
+  TIDAL_DISTRIBUTOR_URL: {{ printf "http://tidal-distributor.%s.svc:8006" .Values.namespace | quote }}
+  # Iteration 9: the API server's in-process cron ticker.  Enabled by default
+  # (30s) so periodic subscriptions actually fire without an external CronJob;
+  # 0 disables it for manual-trigger-only deployments.  ``default`` cannot be
+  # used here because Helm treats 0 as empty, so the key is checked explicitly.
+  {{- $subscription := .Values.subscription | default dict }}
+  TIDAL_SUBSCRIPTION_TICK_S: {{ if hasKey $subscription "tickSeconds" }}{{ $subscription.tickSeconds | quote }}{{ else }}"30"{{ end }}
+  TIDAL_SCHEDULE_INTERVAL_S: "5"
+  TIDAL_BATCH_MAX: "500"
+  TIDAL_WATCHDOG_INTERVAL_S: "30"
+  TIDAL_THETA_START: "0.25"
+  TIDAL_THETA_STOP: "0.15"
+  TIDAL_TP8_THETA_START: "0.35"
+  TIDAL_STOP_STREAK: "2"
+  TIDAL_DRAIN_LEAD_MIN: "15"
+  TIDAL_DENSITY_CAP_PER_NODE: "96"
+  TIDAL_NODE_CPU: "256"
+  TIDAL_NODE_MEM_GB: "2048"
+  TIDAL_NODE_SSD_GB: "16384"
+  TIDAL_JOB_TTL_S: "3600"
+  TIDAL_MAX_ATTEMPTS: "3"
+  TIDAL_OAUTH2_ISSUER: {{ .Values.global.oauth2Issuer | default "https://idp.internal/oauth2" | quote }}
+  TIDAL_OAUTH2_CLIENT_ID: "tidal-console"
+  TIDAL_OAUTH2_INTROSPECTION_URL: {{ .Values.global.oauth2IntrospectionUrl | default "https://idp.internal/oauth2/introspect" | quote }}
+  TIDAL_OAUTH2_USERINFO_URL: {{ .Values.global.oauth2UserinfoUrl | default "https://idp.internal/oauth2/userinfo" | quote }}
+  TIDAL_HARBOR_REGISTRY: {{ .Values.global.harborRegistry | quote }}
+  TIDAL_IMAGE_PULL_SECRETS: {{ join "," .Values.global.imagePullSecrets | quote }}
+  TIDAL_OBJECT_STORE_TENANT_PREFIX: "tenants"
+  TIDAL_FILE_STORE_ENDPOINT: "https://files.internal"
+  # E2 sovereignty contract (spec 10 §3.3).
+  TIDAL_SOVEREIGNTY_PROFILE: {{ $sovereignty.profile | default "airgap_b" | quote }}
+  TIDAL_MODEL_ENDPOINT_SUFFIXES: {{ join "," ($sovereignty.endpointSuffixes | default (list ".corp.internal" ".svc.cluster.local")) | quote }}
+  TIDAL_DNS_NEGATIVE_CHECK: {{ $sovereignty.dnsNegativeCheck | default "api.openai.com,huggingface.co,pypi.org" | quote }}
+  TIDAL_EXTERNAL_FALLBACK: "false"
+  TIDAL_TELEMETRY_LOCAL_ONLY: "true"
+  TIDAL_OTEL_LOCAL_ONLY: "true"
+  TIDAL_EGRESS_GATEWAY_ADDR: {{ $egress.gatewayAddr | default "tidal-egress-gateway.tidal-system:8443" | quote }}
+  {{- $security := .Values.security | default dict }}
+  {{- $kms := $security.kms | default dict }}
+  {{- $vault := $kms.vault | default dict }}
+  {{- $wormCfg := .Values.worm | default dict }}
+  # D4: production KMS.  ``TIDAL_KMS_REQUIRE_EXTERNAL=true`` makes startup fail
+  # when Vault is unreachable or when only a dev-derived key is available.
+  TIDAL_KMS_PROVIDER: {{ $kms.provider | default "vault" | quote }}
+  TIDAL_KMS_REQUIRE_EXTERNAL: {{ $kms.requireExternal | default true | quote }}
+  TIDAL_KMS_ALLOW_DEV_KEY: {{ $kms.allowDevKey | default false | quote }}
+  TIDAL_KMS_KEY_REF: {{ $kms.keyRef | default ($sovereignty.merkleSigningKeyRef | default "kms://tidal/audit-merkle") | quote }}
+  TIDAL_KMS_STATE_PATH: {{ $kms.statePath | default "/var/lib/tidal/kms/state.json" | quote }}
+  TIDAL_KMS_VAULT_ADDR: {{ $vault.addr | default "https://vault.internal:8200" | quote }}
+  TIDAL_KMS_VAULT_MOUNT: {{ $vault.mount | default "transit" | quote }}
+  TIDAL_KMS_VAULT_KEY_NAME: {{ $vault.keyName | default "tidal-audit-merkle" | quote }}
+  # D4: PG (hot) + MinIO COMPLIANCE Object Lock (mirror) are both on.
+  TIDAL_AUDIT_WORM_BUCKET: {{ $wormCfg.bucket | default ($sovereignty.auditWormBucket | default "tidal-audit-worm") | quote }}
+  TIDAL_AUDIT_WORM_S3_ENDPOINT: {{ $wormCfg.endpoint | default (printf "http://tidal-minio.%s.svc:9000" .Values.namespace) | quote }}
+  TIDAL_AUDIT_WORM_LOCK_MODE: {{ ($security.auditWorm | default dict).lockMode | default "COMPLIANCE" | quote }}
+  TIDAL_AUDIT_WORM_RETENTION_DAYS: {{ $wormCfg.retentionDays | default 1095 | quote }}
+  TIDAL_MERKLE_SIGNING_KEY_REF: {{ $sovereignty.merkleSigningKeyRef | default "kms://tidal/audit-merkle" | quote }}
+  # E2 domain-internal supply chain (spec 10 §3.2.5).
+  TIDAL_REGISTRY_MODE: "harbor"
+  TIDAL_HARBOR_PROJECT_TEMPLATE: "tidal-{bu}"
+  TIDAL_COSIGN_MODE: "key"
+  TIDAL_IMAGE_SIGNATURE_REQUIRED: "true"
+  TIDAL_PYPI_INDEX_URL: {{ $sovereignty.pypiIndexUrl | default "https://pypi.corp.internal/simple" | quote }}
+  TIDAL_PYPI_REQUIRE_HASHES: "true"
+  TIDAL_NPM_REGISTRY: {{ $sovereignty.npmRegistry | default "https://npm.corp.internal" | quote }}
+  TIDAL_NPM_IGNORE_SCRIPTS: "true"
+  TIDAL_BUILDKIT_DOCKER_SOCKET: "false"
+  TIDAL_LOG_LEVEL: {{ if eq .Values.global.environment "dev" }}"DEBUG"{{ else }}"INFO"{{ end }}

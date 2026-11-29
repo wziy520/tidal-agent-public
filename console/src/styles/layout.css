@@ -1,0 +1,260 @@
+/* 应用骨架、侧栏、顶栏与页面头部。 */
+
+.app-shell {
+  min-height: 100vh;
+  background: var(--ta-canvas);
+}
+
+.app-sider {
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.app-sider .ant-layout-sider-children {
+  display: flex;
+  flex-direction: column;
+}
+
+.app-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 60px;
+  padding: 0 18px;
+  color: #f4fbfc;
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.app-brand:hover {
+  color: #ffffff;
+}
+
+.app-brand__mark {
+  display: grid;
+  place-items: center;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  color: var(--ta-inverse);
+  background: #67e8f9;
+}
+
+.app-brand__text {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+
+.app-brand__name {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+}
+
+.app-brand__tagline {
+  color: rgba(244, 251, 252, 0.62);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.app-sider .ant-menu {
+  border-inline-end: 0;
+  background: transparent;
+}
+
+.app-sider .ant-menu-item-group-title {
+  padding-top: 18px;
+  padding-bottom: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.app-sider .ant-menu-item {
+  margin-block: 2px;
+}
+
+.app-sider .ant-menu-item-selected::after {
+  display: none;
+}
+
+.app-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid var(--ta-border);
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: saturate(1.2) blur(8px);
+}
+
+.app-topbar__context {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--ta-text-secondary);
+  font-size: 12px;
+}
+
+.app-topbar__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--ta-success);
+  box-shadow: 0 0 0 4px rgba(31, 122, 58, 0.12);
+}
+
+.app-topbar__user > .ant-btn-text {
+  color: var(--ta-text-secondary);
+}
+
+.app-topbar__user {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 8px;
+  padding: 4px 4px 4px 12px;
+  border: 1px solid var(--ta-border);
+  border-radius: 999px;
+  background: var(--ta-surface);
+}
+
+.app-content {
+  padding: 28px 32px 48px;
+  overflow: auto;
+}
+
+.app-main {
+  width: min(100%, 1320px);
+  margin: 0 auto;
+  min-width: 0;
+}
+
+/* 统一页面头部节奏：标题 / 副标题 / 操作区。 */
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: 20px;
+  min-width: 0;
+}
+
+.page-header__text {
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.page-header__title {
+  margin: 0;
+  color: var(--ta-text);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.page-header__title--h1 {
+  font-size: 26px;
+  line-height: 1.25;
+}
+
+.page-header__title--h2 {
+  font-size: 18px;
+  line-height: 1.4;
+}
+
+.page-header__subtitle {
+  max-width: 72ch;
+  margin: 6px 0 0;
+  color: var(--ta-text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.page-header__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* 调度保存栏固定在视口底部，明确作用范围。 */
+.policy-save-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 4px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--ta-border);
+  border-radius: var(--ta-radius-lg) var(--ta-radius-lg) 0 0;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 -4px 18px rgba(16, 42, 51, 0.06);
+  backdrop-filter: blur(8px);
+}
+
+.policy-save-bar__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  color: var(--ta-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+@media (max-width: 992px) {
+  .app-content {
+    padding: 22px 20px 40px;
+  }
+}
+
+@media (max-width: 768px) {
+  .app-topbar__context {
+    display: none;
+  }
+
+  .topbar-logout-label {
+    display: none;
+  }
+
+  .app-topbar {
+    padding-inline: 12px;
+  }
+  .app-content {
+    padding: 16px 14px 32px;
+  }
+
+  .page-header {
+    margin-bottom: 16px;
+  }
+
+  .page-header__title--h1 {
+    font-size: 22px;
+  }
+
+  .page-header__actions {
+    justify-content: flex-start;
+    width: 100%;
+  }
+}
+
+@media (max-width: 480px) {
+  .page-header__title--h1 {
+    font-size: 20px;
+  }
+}

@@ -1,0 +1,11 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: tidal-ingress
+  namespace: tidal-system
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-internal
+spec:
+  tls:
+    - hosts: [tidal.example.internal]
+      secretName: tidal-tls

@@ -1,0 +1,90 @@
+id: US-442
+title: 试产问题聚类与 DFM 反馈
+task_type: data
+priority: P1
+params_schema:
+  issue_source:
+    type: mcp_ref
+  mes_query:
+    type: str
+  max_clusters:
+    type: int
+    default: 15
+  mask_supplier:
+    type: bool
+    default: true
+context_refs:
+- mcp://M-11/tickets/pilot-issues?source=${issue_source}
+- mcp://M-18/mes/defects?query=${mes_query}&readonly=true
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - issue_rows
+  - defect_rows
+  retry: 2
+  ckpt: false
+  in:
+    issue_source: ${issue_source}
+    mes_query: ${mes_query}
+- id: s2
+  type: npi_issue_cluster
+  uses: domain.npi_issue_cluster
+  out:
+  - clusters_json
+  retry: 1
+  ckpt: per workstation
+  needs:
+  - s1
+  in:
+    issue_rows: ${issue_rows}
+    defect_rows: ${defect_rows}
+    max_clusters: ${max_clusters}
+- id: s3
+  type: llm_infer
+  uses: common.llm_infer
+  needs:
+  - s2
+  out:
+  - dfm_feedback_md
+  retry: 2
+  ckpt: true
+  in:
+    clusters_json: ${clusters_json}
+    prompt: 基于上游输入生成 dfm_feedback_md；仅引用给定材料，禁止臆造数据。
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    clusters_json: ${clusters_json}
+    dfm_feedback_md: ${dfm_feedback_md}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L2
+domains:
+- hardware
+- verification
+checkpoint: 按工站检查点；供应商名称按 L2 管控，不出现采购价格

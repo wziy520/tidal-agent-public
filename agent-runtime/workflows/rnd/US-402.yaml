@@ -1,0 +1,104 @@
+id: US-402
+title: 数据集回放轨迹精度回归
+task_type: code_eval
+priority: P0
+params_schema:
+  repo:
+    type: RepoRef
+  datasets:
+    type: list[RosbagRef]
+    min: 1
+    max: 20
+  baseline_traj:
+    type: ArtifactRef
+  ate_threshold_pct:
+    type: float
+    default: 10.0
+context_refs:
+- mcp://M-01/git/repos/${repo.url}?ref=${repo.ref}&ro=true
+- mcp://M-08/data-platform/rosbags?ids=${datasets}&mount=ro
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - ref_manifest
+  retry: 2
+  ckpt: false
+  in:
+    datasets: ${datasets}
+    baseline_traj: ${baseline_traj}
+- id: s2
+  type: git_clone
+  uses: common.git_clone
+  out:
+  - workspace
+  retry: 2
+  ckpt: false
+  needs:
+  - s1
+  in:
+    repo: ${repo}
+- id: s3
+  type: slam_replay
+  uses: domain.slam_replay
+  needs:
+  - s1
+  - s2
+  out:
+  - ate_rpe_jsonl
+  retry: 1
+  ckpt: per dataset
+  in:
+    workspace: ${workspace}
+    datasets: ${datasets}
+    baseline_traj: ${baseline_traj}
+- id: s4
+  type: code_run
+  uses: domain.regression_gate
+  needs:
+  - s3
+  out:
+  - report_md
+  - blocked_list
+  retry: 1
+  ckpt: true
+  in:
+    ate_rpe_jsonl: ${ate_rpe_jsonl}
+    ate_threshold_pct: ${ate_threshold_pct}
+- id: s5
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s4
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    report_md: ${report_md}
+    blocked_list: ${blocked_list}
+- id: s6
+  type: notify
+  uses: common.notify
+  needs:
+  - s5
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - gate.blocked
+  channels:
+  - im
+  - inapp
+clearance: L3
+domains:
+- algorithm
+checkpoint: 按数据集检查点；原始点云/图像不复制到产物

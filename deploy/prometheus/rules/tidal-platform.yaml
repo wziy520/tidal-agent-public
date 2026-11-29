@@ -1,0 +1,45 @@
+groups:
+  - name: tidal-platform
+    rules:
+      - alert: TidalServiceDown
+        expr: up{job=~"tidal-.*"} == 0
+        for: 2m
+        labels: {severity: P0, service: platform}
+        annotations:
+          summary: "TidalAgent 服务实例不可达"
+          runbook: "plans/specs/07-runbook.md#service-down"
+      - alert: PGPrimaryDown
+        expr: pg_up == 0
+        for: 1m
+        labels: {severity: P0, service: postgresql}
+        annotations:
+          summary: "PostgreSQL primary 不可用"
+          runbook: "plans/specs/07-runbook.md#pg-failover"
+      - alert: RedisDown
+        expr: redis_up == 0
+        for: 2m
+        labels: {severity: P1, service: redis}
+        annotations:
+          summary: "Redis 不可用（限流降级，队列主链路不受影响）"
+          runbook: "plans/specs/07-runbook.md#redis-down"
+      - alert: SchedulerLeaderLost
+        expr: sum(tidal_scheduler_leader) == 0
+        for: 1m
+        labels: {severity: P0, service: scheduler}
+        annotations:
+          summary: "scheduler leader 丢失"
+          runbook: "plans/specs/07-runbook.md#leader-lost"
+      - alert: WatchdogStale
+        expr: tidal_headroom_stale == 1
+        for: 5m
+        labels: {severity: P1, service: watchdog}
+        annotations:
+          summary: "watchdog headroom 数据持续过期"
+          runbook: "plans/specs/07-runbook.md#watchdog-stale"
+      - alert: KueueStoppedUnexpectedly
+        expr: (tidal_window_open == 1) and on() (kueue_cluster_queue_active{name="tidal-cq"} == 0)
+        for: 3m
+        labels: {severity: P1, service: kueue}
+        annotations:
+          summary: "窗口内 ClusterQueue 未激活（stopPolicy 异常）"
+          runbook: "plans/specs/07-runbook.md#kueue-stopped"

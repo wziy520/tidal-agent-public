@@ -1,0 +1,242 @@
+{
+  "apiVersion": "batch/v1",
+  "kind": "Job",
+  "metadata": {
+    "annotations": {
+      "tidal.io/attempt": "1",
+      "tidal.io/checkpoint-prefix": "s3://tidal-artifacts/tenants/10086/7f3c9a1b000000000000000000000000/checkpoints/",
+      "tidal.io/image-digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "tidal.io/task-key": "7f3c9a1b000000000000000000000000"
+    },
+    "labels": {
+      "app": "tidal-agent",
+      "kueue.x-k8s.io/queue-name": "lq-u-10086",
+      "tidal.io/managed-by": "tidal",
+      "tidal.io/task-id": "7f3c9a1b000000000000000000000000",
+      "tidal.io/task-type": "code_dev",
+      "tidal.io/tenant": "10086",
+      "tidal.io/trust": "untrusted"
+    },
+    "name": "tidal-7f3c9a1b",
+    "namespace": "tidal-u-10086"
+  },
+  "spec": {
+    "activeDeadlineSeconds": 3600,
+    "backoffLimit": 0,
+    "podFailurePolicy": {
+      "rules": [
+        {
+          "action": "Ignore",
+          "onPodConditions": [
+            {
+              "status": "True",
+              "type": "DisruptionTarget"
+            }
+          ]
+        },
+        {
+          "action": "FailJob",
+          "onExitCodes": {
+            "containerName": "agent-runtime",
+            "operator": "In",
+            "values": [
+              1
+            ]
+          }
+        }
+      ]
+    },
+    "suspend": true,
+    "template": {
+      "metadata": {
+        "labels": {
+          "app": "tidal-agent",
+          "koordinator.sh/qosClass": "BE",
+          "tidal.io/managed-by": "tidal",
+          "tidal.io/task-id": "7f3c9a1b000000000000000000000000",
+          "tidal.io/task-type": "code_dev",
+          "tidal.io/tenant": "10086",
+          "tidal.io/trust": "untrusted"
+        }
+      },
+      "spec": {
+        "automountServiceAccountToken": false,
+        "containers": [
+          {
+            "env": [
+              {
+                "name": "TIDAL_TASK_ID",
+                "value": "7f3c9a1b000000000000000000000000"
+              },
+              {
+                "name": "TIDAL_TENANT_ID",
+                "value": "10086"
+              },
+              {
+                "name": "TIDAL_TASK_TYPE",
+                "value": "code_dev"
+              },
+              {
+                "name": "TIDAL_TASK_SPEC_PATH",
+                "value": "/etc/tidal/task.json"
+              },
+              {
+                "name": "TIDAL_MODEL_GATEWAY_URL",
+                "value": "http://model-gateway.tidal-system:8443"
+              },
+              {
+                "name": "TIDAL_MCP_GATEWAY_URL",
+                "value": "http://mcp-gateway.tidal-system:8443"
+              },
+              {
+                "name": "TIDAL_ARTIFACT_ENDPOINT",
+                "value": "http://tidal-runner.tidal-system:8002"
+              },
+              {
+                "name": "TIDAL_APPROVAL_ENDPOINT",
+                "value": "http://tidal-runner.tidal-system:8002"
+              },
+              {
+                "name": "TIDAL_CHECKPOINT_PREFIX",
+                "value": "s3://tidal-artifacts/tenants/10086/7f3c9a1b000000000000000000000000/checkpoints/"
+              },
+              {
+                "name": "TIDAL_HEARTBEAT_INTERVAL_S",
+                "value": "30"
+              },
+              {
+                "name": "TIDAL_ACTIVE_DEADLINE_S",
+                "value": "3600"
+              },
+              {
+                "name": "TIDAL_ATTEMPT",
+                "value": "1"
+              }
+            ],
+            "image": "registry.internal/tidal/agent-runtime@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "imagePullPolicy": "IfNotPresent",
+            "name": "agent-runtime",
+            "resources": {
+              "limits": {
+                "cpu": "2",
+                "ephemeral-storage": "10Gi",
+                "memory": "4Gi"
+              },
+              "requests": {
+                "cpu": "2",
+                "ephemeral-storage": "10Gi",
+                "memory": "4Gi"
+              }
+            },
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              },
+              "readOnlyRootFilesystem": true,
+              "runAsNonRoot": true,
+              "runAsUser": 10000
+            },
+            "volumeMounts": [
+              {
+                "mountPath": "/workspace",
+                "name": "workspace"
+              },
+              {
+                "mountPath": "/tmp",
+                "name": "tmp"
+              },
+              {
+                "mountPath": "/etc/tidal",
+                "name": "task-spec",
+                "readOnly": true
+              },
+              {
+                "mountPath": "/var/run/secrets/tidal",
+                "name": "platform-token",
+                "readOnly": true
+              }
+            ]
+          }
+        ],
+        "imagePullSecrets": [
+          {
+            "name": "tidal-registry"
+          }
+        ],
+        "nodeSelector": {
+          "tidal.io/agent-allowed": "true",
+          "tidal.io/sandbox": "true"
+        },
+        "priorityClassName": "tidal-agent",
+        "restartPolicy": "Never",
+        "runtimeClassName": "gvisor",
+        "securityContext": {
+          "fsGroup": 10000,
+          "runAsNonRoot": true,
+          "runAsUser": 10000,
+          "seccompProfile": {
+            "type": "RuntimeDefault"
+          }
+        },
+        "serviceAccountName": "tidal-agent",
+        "terminationGracePeriodSeconds": 120,
+        "tolerations": [
+          {
+            "effect": "NoSchedule",
+            "key": "nvidia.com/gpu",
+            "operator": "Exists"
+          },
+          {
+            "effect": "NoSchedule",
+            "key": "tidal.io/inference-only",
+            "operator": "Exists"
+          },
+          {
+            "effect": "NoSchedule",
+            "key": "tidal.io/training-only",
+            "operator": "Exists"
+          }
+        ],
+        "volumes": [
+          {
+            "emptyDir": {
+              "sizeLimit": "20Gi"
+            },
+            "name": "workspace"
+          },
+          {
+            "emptyDir": {
+              "medium": "Memory",
+              "sizeLimit": "1Gi"
+            },
+            "name": "tmp"
+          },
+          {
+            "configMap": {
+              "name": "tidal-task-7f3c9a1b"
+            },
+            "name": "task-spec"
+          },
+          {
+            "name": "platform-token",
+            "projected": {
+              "sources": [
+                {
+                  "serviceAccountToken": {
+                    "audience": "tidal-platform",
+                    "expirationSeconds": 3600,
+                    "path": "token"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "ttlSecondsAfterFinished": 3600
+  }
+}

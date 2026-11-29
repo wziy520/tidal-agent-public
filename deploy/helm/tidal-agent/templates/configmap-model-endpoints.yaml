@@ -1,0 +1,44 @@
+{{- if .Values.modelGateway.enabled }}
+{{- $suffixes := .Values.sovereignty.endpointSuffixes | default (list ".corp.internal" ".svc.cluster.local") }}
+{{- /*
+  D6 fail-closed render guard: the model gateway startup self-check rejects
+  external base URLs, and the chart must not even produce a manifest that
+  could route inference data outside the domain.
+*/}}
+{{- range .Values.modelGateway.endpoints }}
+{{- $base := .baseUrl }}
+{{- if not (hasPrefix "mock://" $base) }}
+{{- $host := (urlParse $base).hostname }}
+{{- $allowed := false }}
+{{- range $suffix := $suffixes }}
+{{- if or (hasSuffix $suffix $host) (eq (trimPrefix "." $suffix) $host) }}{{ $allowed = true }}{{ end }}
+{{- end }}
+{{- if not $allowed }}
+{{- fail (printf "model endpoint %q baseUrl %q is outside the sovereignty endpoint suffix allowlist %v" .name $base $suffixes) }}
+{{- end }}
+{{- end }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tidal-model-endpoints
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" "tidal-model-endpoints") | nindent 4 }}
+data:
+  endpoints.yaml: |
+    endpoints:
+    {{- range .Values.modelGateway.endpoints }}
+      - name: {{ .name | quote }}
+        base_url: {{ .baseUrl | quote }}
+        {{- if .apiKeyEnv }}
+        api_key_env: {{ .apiKeyEnv | quote }}
+        {{- end }}
+        models:
+        {{- range .models }}
+          - {{ . | quote }}
+        {{- end }}
+        weight: {{ .weight }}
+        timeout_s: {{ .timeoutSeconds }}
+    {{- end }}
+{{- end }}

@@ -1,0 +1,177 @@
+id: US-309
+title: PFMEA/控制计划/作业指导书一致性核对
+task_type: review
+domain_cell: rnd
+priority: P0
+clearance: L3
+window: rnd-default
+version: 1
+checkpoint: step-level(per_file)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - rnd
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    pfmea_uri:
+      type: string
+      format: uri
+    control_plan_uri:
+      type: string
+      format: uri
+    work_instruction_uri:
+      type: string
+      format: uri
+    process_list_uri:
+      type: string
+      format: uri
+    version_guard:
+      type: boolean
+      default: true
+  required:
+  - project_space
+  - domain_cell
+  - pfmea_uri
+  - control_plan_uri
+  - work_instruction_uri
+  - process_list_uri
+  additionalProperties: true
+context_refs:
+- snapshot:${pfmea_uri}
+- snapshot:${control_plan_uri}
+- snapshot:${work_instruction_uri}
+- snapshot:${process_list_uri}
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - pfmea
+  - cp
+  - wi
+  - processes
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - pfmea.json
+  - cp.json
+  - wi.json
+  checkpoint: true
+  retry: 2
+  type: doc_transform
+  inputs:
+    inputs:
+    - pfmea
+    - cp
+    - wi
+    target: structured_json
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - consistency-gaps.xlsx
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: process_doc_consistency
+  fan_out: processes
+  inputs:
+    pfmea: s2.pfmea.json
+    cp: s2.cp.json
+    wi: s2.wi.json
+    version_guard: ${version_guard}
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - revision-suggestions.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - consistency-gaps.xlsx
+    prompt: 版本不一致优先提示并暂停结论
+- id: s5
+  depends_on:
+  - s4
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - consistency-gaps.xlsx
+    - revision-suggestions.md
+- id: s6
+  depends_on:
+  - s5
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - task.preempted
+  channels:
+  - im
+  - inapp

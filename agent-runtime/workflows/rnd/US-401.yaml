@@ -1,0 +1,114 @@
+id: US-401
+title: 夜间批量模型评测与指标对比
+task_type: code_eval
+priority: P0
+params_schema:
+  candidate_refs:
+    type: list[WeightRef]
+    min: 1
+    max: 16
+  eval_sets:
+    type: list[DatasetRef]
+    min: 1
+    max: 24
+  metrics:
+    type: list[enum]
+    default:
+    - mAP
+    - recall
+    - fps
+  gate:
+    type: float
+    default: 0.0
+  model_alias:
+    type: str
+    default: deepseek-v4.1-flash-1017
+context_refs:
+- mcp://M-07/model-registry/checkpoints?ids=${candidate_refs}&meta_only=true
+- mcp://M-08/data-platform/datasets?ids=${eval_sets}&mount=ro
+- s3://tidal-artifacts/${tenant}/${task}/
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - ref_manifest
+  retry: 2
+  ckpt: false
+  in:
+    candidate_refs: ${candidate_refs}
+    eval_sets: ${eval_sets}
+- id: s2
+  type: code_run
+  uses: domain.verify_ref_hash
+  needs:
+  - s1
+  out:
+  - verified_refs
+  - failed_refs
+  retry: 1
+  ckpt: true
+  in:
+    ref_manifest: ${ref_manifest}
+- id: s3
+  type: model_eval
+  uses: domain.model_eval
+  needs:
+  - s2
+  out:
+  - matrix_jsonl
+  retry: 1
+  ckpt: per weight×eval_set
+  in:
+    verified_refs: ${verified_refs}
+    eval_sets: ${eval_sets}
+    metrics: ${metrics}
+- id: s4
+  type: code_run
+  uses: domain.aggregate_eval
+  needs:
+  - s3
+  out:
+  - summary_json
+  - report_md
+  retry: 1
+  ckpt: true
+  in:
+    matrix_jsonl: ${matrix_jsonl}
+    gate: ${gate}
+- id: s5
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s4
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    summary_json: ${summary_json}
+    report_md: ${report_md}
+- id: s6
+  type: notify
+  uses: common.notify
+  needs:
+  - s5
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - gate.blocked
+  channels:
+  - im
+  - inapp
+clearance: L3
+domains:
+- algorithm
+checkpoint: 按 (权重哈希, 评测集版本) 检查点；抢占恢复跳过已完成组合

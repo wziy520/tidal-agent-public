@@ -1,0 +1,184 @@
+id: US-344
+title: 全链路追溯批量核对
+task_type: data
+domain_cell: mfg
+priority: P0
+clearance: L3
+window: mfg-lowpeak
+version: 1
+checkpoint: step-level(per_factory_date)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - mfg
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    point_records_uri:
+      type: string
+      format: uri
+    bom_ref:
+      type: string
+    month:
+      type: object
+      properties:
+        start:
+          type: string
+          format: date
+        end:
+          type: string
+          format: date
+      required:
+      - start
+      - end
+    factories:
+      type: array
+      items:
+        type: string
+    sample_top_n:
+      type: integer
+      default: 50
+    cross_factory_scope:
+      type: boolean
+      default: false
+  required:
+  - project_space
+  - domain_cell
+  - point_records_uri
+  - bom_ref
+  - month
+  - factories
+  additionalProperties: true
+context_refs:
+- snapshot:${point_records_uri}
+- mcp:mes#query_trace
+- mcp:wms#get_inventory
+- mcp:datalake#query
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - dataset_ref
+  - bom
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+    factories: ${factories}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - link_stats.json
+  checkpoint: true
+  retry: 2
+  type: data_query
+  inputs:
+    dataset: s1.dataset_ref
+    readonly: true
+    ttl: ephemeral_volume
+    sql: SELECT trace_id, source_batch, target_batch, link_count FROM trace_links
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - trace-gaps.xlsx
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: traceability_chain_check
+  inputs:
+    stats: s2.link_stats.json
+    bom: s1.bom
+    sample_top_n: ${sample_top_n}
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - trace-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - trace-gaps.xlsx
+    summary_only: true
+    prompt: 断链分布与 Top 样本；可疑批次给受影响 VIN 范围；越权只返回本厂
+- id: s5
+  depends_on:
+  - s4
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - trace-gaps.xlsx
+    - trace-notes.md
+- id: s6
+  depends_on:
+  - s5
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - task.preempted
+  channels:
+  - im
+  - inapp

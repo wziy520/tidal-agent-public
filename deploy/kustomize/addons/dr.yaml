@@ -1,0 +1,59 @@
+# E5: kustomize-path DR contract (Helm path renders CNPG Cluster/ScheduledBackup).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tidal-dr-config
+  namespace: tidal-system
+  labels:
+    app.kubernetes.io/part-of: tidal-agent
+data:
+  TIDAL_BACKUP_BUCKET: tidal-backup
+  TIDAL_BACKUP_KMS_KEY_REF: alias/tidal-backup
+  TIDAL_DR_RTO_MINUTES: "30"
+  TIDAL_DR_RPO_MINUTES: "5"
+  TIDAL_ALERT_RUNBOOK_BASE_URL: https://runbook.internal/tidal
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: tidal-dr-drill
+  namespace: tidal-system
+  labels:
+    app.kubernetes.io/part-of: tidal-agent
+spec:
+  schedule: "0 4 1 */3 *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: drill
+              image: registry.internal/tidal/tidal-agent/dr-tool:0.1.0
+              command: ["/bin/sh", "-c"]
+              args:
+                - >-
+                  scripts/dr_drill.sh --dry-run
+                  --restore-namespace tidal-dr-restore
+                  --backup-bucket "$TIDAL_BACKUP_BUCKET"
+                  --evidence-dir /var/lib/tidal-dr/reports
+              envFrom:
+                - configMapRef:
+                    name: tidal-dr-config
+              securityContext:
+                runAsNonRoot: true
+                runAsUser: 10001
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: reports
+                  mountPath: /var/lib/tidal-dr/reports
+          volumes:
+            - name: reports
+              emptyDir: {}

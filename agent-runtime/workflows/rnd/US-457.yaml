@@ -1,0 +1,108 @@
+id: US-457
+title: 用户手册按机型裁剪
+task_type: doc
+priority: P2
+params_schema:
+  master_manual_uri:
+    type: s3_uri
+  models:
+    type: list[str]
+    min: 1
+    max: 50
+  capability_matrix_ref:
+    type: mcp_ref
+  regions:
+    type: list[enum]
+    max: 20
+context_refs:
+- mcp://M-10/wiki/master-manuals?uri=${master_manual_uri}
+- mcp://M-04/plm/product-capability?ref=${capability_matrix_ref}
+- mcp://M-16/compliance/regional-requirements?regions=${regions}
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - master_doc
+  - capability
+  - regional_rules
+  retry: 2
+  ckpt: false
+  in:
+    master_manual_uri: ${master_manual_uri}
+    capability_matrix_ref: ${capability_matrix_ref}
+    regions: ${regions}
+- id: s2
+  type: manual_variant_trim
+  uses: domain.manual_variant_trim
+  out:
+  - variant_docs_json
+  - trim_log
+  retry: 1
+  ckpt: per model
+  needs:
+  - s1
+  in:
+    master_doc: ${master_doc}
+    capability: ${capability}
+    models: ${models}
+- id: s3
+  type: code_run
+  uses: domain.link_integrity_check
+  needs:
+  - s2
+  out:
+  - broken_links
+  retry: 1
+  ckpt: true
+  in:
+    variant_docs_json: ${variant_docs_json}
+- id: s4
+  type: doc_transform
+  uses: common.doc_transform
+  needs:
+  - s2
+  - s3
+  out:
+  - pdf_refs
+  retry: 2
+  ckpt: true
+  in:
+    variant_docs_json: ${variant_docs_json}
+    regional_rules: ${regional_rules}
+- id: s5
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s4
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    pdf_refs: ${pdf_refs}
+    trim_log: ${trim_log}
+    broken_links: ${broken_links}
+- id: s6
+  type: notify
+  uses: common.notify
+  needs:
+  - s5
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+- file_sync
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L1
+domains:
+- support
+checkpoint: 按机型检查点；断链给修复建议；按地区自动附加合规声明

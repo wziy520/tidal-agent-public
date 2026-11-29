@@ -1,0 +1,169 @@
+id: US-321
+title: CAE 仿真结果后处理与报告生成
+task_type: data
+domain_cell: rnd
+priority: P0
+clearance: L3
+window: rnd-default
+version: 1
+checkpoint: step-level(per_condition)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - rnd
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    solver_output_uri:
+      type: string
+      format: uri
+    baseline_uri:
+      type: string
+      format: uri
+    result_type:
+      type: string
+      enum:
+      - crash
+      - cfd
+      - thermal
+      - strength
+    metrics:
+      type: array
+      items:
+        type: string
+      default:
+      - intrusion
+      - accel_peak
+      - energy_curve
+    fail_on_corrupt:
+      type: boolean
+      default: true
+  required:
+  - project_space
+  - domain_cell
+  - solver_output_uri
+  - baseline_uri
+  - result_type
+  additionalProperties: true
+context_refs:
+- snapshot:${solver_output_uri}
+- snapshot:${baseline_uri}
+- mcp:simdata#get_result_metadata
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - result_files
+  - baseline
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - cae-report.pptx
+  - metrics.json
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: cae_postprocess
+  fan_out: metrics
+  inputs:
+    files: s1.result_files
+    baseline: s1.baseline
+    type: ${result_type}
+    metrics: ${metrics}
+    fail_fast: ${fail_on_corrupt}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - report-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - metrics.json
+    prompt: 指标可追溯到文件；安全相关结构标需 CAE 负责人复核
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - cae-report.pptx
+    - metrics.json
+    - report-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - task.preempted
+  channels:
+  - im
+  - inapp

@@ -1,0 +1,76 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: tidal-apiserver-monitor
+  namespace: tidal-system
+  labels: {prometheus: tidal}
+spec:
+  namespaceSelector: {matchNames: [tidal-system]}
+  selector: {matchLabels: {app.kubernetes.io/name: tidal-apiserver}}
+  endpoints: [{port: http, path: /metrics, interval: 15s, scrapeTimeout: 10s}]
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: tidal-scheduler-monitor
+  namespace: tidal-system
+  labels: {prometheus: tidal}
+spec:
+  namespaceSelector: {matchNames: [tidal-system]}
+  selector: {matchLabels: {app.kubernetes.io/name: tidal-scheduler}}
+  endpoints: [{port: http, path: /metrics, interval: 15s, scrapeTimeout: 10s}]
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: tidal-runner-monitor
+  namespace: tidal-system
+  labels: {prometheus: tidal}
+spec:
+  namespaceSelector: {matchNames: [tidal-system]}
+  selector: {matchLabels: {app.kubernetes.io/name: tidal-runner}}
+  endpoints: [{port: http, path: /metrics, interval: 15s, scrapeTimeout: 10s}]
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: tidal-watchdog-monitor
+  namespace: tidal-system
+  labels: {prometheus: tidal}
+spec:
+  namespaceSelector: {matchNames: [tidal-system]}
+  selector: {matchLabels: {app.kubernetes.io/name: tidal-watchdog}}
+  endpoints: [{port: http, path: /metrics, interval: 15s, scrapeTimeout: 10s}]
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: tidal-model-gateway-monitor
+  namespace: tidal-system
+  labels: {prometheus: tidal}
+spec:
+  namespaceSelector: {matchNames: [tidal-system]}
+  selector: {matchLabels: {app.kubernetes.io/name: tidal-model-gateway}}
+  endpoints: [{port: http, path: /metrics, interval: 15s, scrapeTimeout: 10s}]
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: tidal-mcp-gateway-monitor
+  namespace: tidal-system
+  labels: {prometheus: tidal}
+spec:
+  namespaceSelector: {matchNames: [tidal-system]}
+  selector: {matchLabels: {app.kubernetes.io/name: tidal-mcp-gateway}}
+  endpoints: [{port: http, path: /metrics, interval: 15s, scrapeTimeout: 10s}]
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: tidal-console-monitor
+  namespace: tidal-system
+  labels: {prometheus: tidal}
+spec:
+  namespaceSelector: {matchNames: [tidal-system]}
+  selector: {matchLabels: {app.kubernetes.io/name: tidal-console}}
+  endpoints: [{port: http, path: /metrics, interval: 15s, scrapeTimeout: 10s}]

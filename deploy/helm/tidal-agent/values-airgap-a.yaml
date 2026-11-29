@@ -1,0 +1,26 @@
+# Airgap A: physical airgap for L4 / export-controlled workloads.
+# No WAN, no egress gateway, one-way import only (scripts/airgap).
+sovereignty:
+  profile: airgap_a
+  bu: platform
+  allowedZones: ["Z3"]
+  endpointSuffixes: [".corp.internal", ".svc.cluster.local"]
+  externalFallback: false
+  telemetryLocalOnly: true
+  externalAllowCidrs: []
+  internetProxyCidr: ""
+
+egressGateway:
+  enabled: false
+
+dnsRpz:
+  enabled: true
+  deploy: true
+
+observability:
+  localStack:
+    enabled: true
+
+worm:
+  enabled: true
+  retentionDays: 1095

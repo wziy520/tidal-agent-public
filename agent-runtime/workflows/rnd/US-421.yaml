@@ -1,0 +1,93 @@
+id: US-421
+title: 协议一致性测试用例生成
+task_type: code_dev
+priority: P1
+params_schema:
+  protocol_spec_uri:
+    type: s3_uri
+  state_machine_ref:
+    type: mcp_ref
+  min_exception_transitions:
+    type: int
+    default: 2
+context_refs:
+- mcp://M-10/wiki/protocol-specs?uri=${protocol_spec_uri}
+- mcp://M-12/testmgmt/state-machines/${state_machine_ref}
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - spec_sections
+  - state_machine
+  retry: 2
+  ckpt: false
+  in:
+    protocol_spec_uri: ${protocol_spec_uri}
+    state_machine_ref: ${state_machine_ref}
+- id: s2
+  type: protocol_conformance_gen
+  uses: domain.protocol_conformance_gen
+  out:
+  - testcases_jsonl
+  - coverage_map
+  retry: 1
+  ckpt: per chapter
+  needs:
+  - s1
+  in:
+    spec_sections: ${spec_sections}
+    state_machine: ${state_machine}
+    min_exception_transitions: ${min_exception_transitions}
+- id: s3
+  type: code_run
+  uses: common.code_run
+  needs:
+  - s2
+  out:
+  - lint_report
+  retry: 1
+  ckpt: true
+  in:
+    testcases_jsonl: ${testcases_jsonl}
+    command:
+    - python
+    - -m
+    - tidal_tools.protocol_conformance
+    timeout_s: 600
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    testcases_jsonl: ${testcases_jsonl}
+    coverage_map: ${coverage_map}
+    lint_report: ${lint_report}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+- file_sync
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L2
+domains:
+- firmware
+checkpoint: 按章节检查点；依赖真实射频的用例标「需暗室」；导入测试管理为 P1 写回

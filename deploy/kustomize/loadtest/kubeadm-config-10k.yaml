@@ -1,0 +1,62 @@
+# kubeadm configuration for a dedicated 10k load-test cluster.
+#
+# Topology: 3 control-plane nodes (local NVMe for etcd) + >=50 workers
+# (8 vCPU / 32 GiB, maxPods 110).  This is intentionally NOT a kind config:
+# kind nodes share one Docker host and cannot host 10k Jobs or the required
+# etcd fsync budget.  Apply with:
+#   kubeadm init --config deploy/kustomize/loadtest/kubeadm-config-10k.yaml --upload-certs
+#   kubeadm join ... --config <worker kubeadm JoinConfiguration>
+apiVersion: kubeadm.k8s.io/v1beta3
+kind: ClusterConfiguration
+kubernetesVersion: v1.31.0
+controlPlaneEndpoint: "tidal-loadtest-api.internal:6443"
+networking:
+  podSubnet: 10.244.0.0/16
+  serviceSubnet: 10.96.0.0/12
+apiServer:
+  extraArgs:
+    max-requests-inflight: "3000"
+    max-mutating-requests-inflight: "1000"
+    watch-cache-sizes: "pods#5000,jobs#2000"
+    event-ttl: "1h"
+    enable-admission-plugins: "NodeRestriction"
+    audit-log-maxsize: "200"
+controllerManager:
+  extraArgs:
+    concurrent-job-syncs: "50"
+    terminated-pod-gc-threshold: "5000"
+    kube-api-qps: "100"
+    kube-api-burst: "200"
+scheduler:
+  extraArgs:
+    kube-api-qps: "200"
+    kube-api-burst: "400"
+etcd:
+  local:
+    dataDir: /var/lib/etcd
+    extraArgs:
+      quota-backend-bytes: "8589934592"
+      auto-compaction-retention: "1h"
+      snapshot-count: "10000"
+      heartbeat-interval: "100"
+      election-timeout: "1000"
+---
+apiVersion: kubelet.config.k8s.io/v1beta1
+kind: KubeletConfiguration
+# Business density is capped at 96 agent Pods; 110 leaves room for DaemonSets.
+maxPods: 110
+nodeStatusUpdateFrequency: 30s
+kubeReserved:
+  cpu: "2"
+  memory: "4Gi"
+  ephemeral-storage: "10Gi"
+systemReserved:
+  cpu: "4"
+  memory: "8Gi"
+  ephemeral-storage: "10Gi"
+evictionHard:
+  memory.available: "5%"
+  nodefs.available: "10%"
+  imagefs.available: "10%"
+containerLogMaxSize: "50Mi"
+containerLogMaxFiles: 5

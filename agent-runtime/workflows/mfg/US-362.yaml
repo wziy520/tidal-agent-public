@@ -1,0 +1,156 @@
+id: US-362
+title: SIEM 告警聚类与处置建议
+task_type: review
+domain_cell: corp
+priority: P1
+clearance: L3
+window: corp-window
+version: 1
+checkpoint: step-level(per_event)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - corp
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    siem_alerts_uri:
+      type: string
+      format: uri
+    attack_mapping:
+      type: boolean
+      default: true
+    pentest_window_ref:
+      type: string
+    top_n:
+      type: integer
+      default: 20
+    auto_block:
+      type: boolean
+      default: false
+  required:
+  - project_space
+  - domain_cell
+  - siem_alerts_uri
+  - pentest_window_ref
+  additionalProperties: true
+context_refs:
+- snapshot:${siem_alerts_uri}
+- mcp:siem#get_alerts
+- mcp:iam#get_accounts
+- mcp:cmdb#get_assets
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - alerts
+  - pentest
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - soc-triage.md
+  - clusters.json
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: event_log_cluster
+  inputs:
+    profile: siem
+    alerts: s1.alerts
+    pentest: s1.pentest
+    top_n: ${top_n}
+    attack_map: ${attack_mapping}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - soc-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - clusters.json
+    prompt: Top20 事件簇标 ATT&CK；与授权渗透重合降级；封禁仅给建议不改防火墙
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - soc-triage.md
+    - soc-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - im
+  - inapp

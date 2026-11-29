@@ -1,0 +1,117 @@
+rule_files:
+  - ../rules/tidal-headroom.yaml
+  - ../rules/tidal-queue.yaml
+  - ../rules/tidal-preemption.yaml
+  - ../rules/tidal-abuse.yaml
+evaluation_interval: 1m
+tests:
+  - name: headroom low fires inside the tidal window
+    interval: 1m
+    input_series:
+      - series: 'tidal_pool_headroom{pool="default"}'
+        values: '0.12x10'
+      - series: 'tidal_window_open'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: HeadroomLow
+        exp_alerts:
+          - exp_labels:
+              severity: P1
+              service: watchdog
+              pool: default
+            exp_annotations:
+              summary: "推理池 headroom 低于 θ_stop=0.15（窗口内），准入应已暂停"
+              runbook: "plans/specs/07-runbook.md#headroom-low"
+
+  - name: queue backlog fires with window open and stays silent when closed
+    interval: 1m
+    input_series:
+      - series: 'tidal_queue_depth{scope="global"}'
+        values: '6000x20'
+      - series: 'tidal_window_open'
+        values: '1x12 0x8'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: QueueBacklog
+        exp_alerts:
+          - exp_labels:
+              severity: P1
+              service: scheduler
+            exp_annotations:
+              summary: "窗口内全局排队 > 5000，检查准入速率与 headroom"
+              runbook: "plans/specs/07-runbook.md#queue-backlog"
+      - eval_time: 16m
+        alertname: QueueBacklog
+        exp_alerts: []
+
+  - name: preemption storm fires above 12 per minute
+    interval: 1m
+    input_series:
+      - series: 'tidal_preemption_total{reason="slo_redline"}'
+        values: '0+60x12'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: PreemptionStorm
+        exp_alerts:
+          - exp_labels:
+              severity: P1
+              service: runner
+            exp_annotations:
+              summary: "抢占风暴（>12 次/分），检查 headroom 抖动或节点压力"
+              runbook: "plans/specs/07-runbook.md#preemption-storm"
+
+  - name: mining suspect fires on full cpu with zero llm calls
+    interval: 1m
+    input_series:
+      - series: 'tidal_agent_cpu_cores{tenant="t1"}'
+        values: '100x25'
+      - series: 'tidal_agent_cpu_quota_cores{tenant="t1"}'
+        values: '100x25'
+      - series: 'tidal_llm_requests_total{tenant="t1"}'
+        values: '0x25'
+    alert_rule_test:
+      - eval_time: 17m
+        alertname: MiningSuspectCpuFullZeroLLM
+        exp_alerts:
+          - exp_labels:
+              severity: P1
+              service: security
+              tenant: t1
+            exp_annotations:
+              summary: "疑似挖矿：CPU 持续满载且 15 分钟零 LLM 调用"
+              runbook: "plans/specs/07-runbook.md#mining-suspect"
+  - name: training pool headroom low fires with window open
+    interval: 1m
+    input_series:
+      - series: 'tidal_pool_headroom{pool="training"}'
+        values: '0.10x10'
+      - series: 'tidal_window_open'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: TrainingHeadroomLow
+        exp_alerts:
+          - exp_labels:
+              severity: P1
+              service: watchdog
+              pool: training
+            exp_annotations:
+              summary: "训练池 headroom 低于 θ_stop=0.15，训练节点让路"
+              runbook: "plans/specs/07-runbook.md#headroom-low"
+
+  - name: training dataloader stall fires above two seconds
+    interval: 1m
+    input_series:
+      - series: 'tidal_training_dataloader_stall_seconds'
+        values: '3x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: TrainingDataloaderStall
+        exp_alerts:
+          - exp_labels:
+              severity: P2
+              service: watchdog
+            exp_annotations:
+              summary: "训练 dataloader 停顿 > 2s，检查存储/数据管线"
+              runbook: "plans/specs/07-runbook.md#headroom-low"

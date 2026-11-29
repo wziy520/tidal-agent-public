@@ -1,0 +1,13 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: tidal-admission-webhook
+  namespace: tidal-system
+  labels:
+    app.kubernetes.io/name: tidal-admission-webhook
+    app.kubernetes.io/part-of: tidal-agent
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tidal-admission-webhook

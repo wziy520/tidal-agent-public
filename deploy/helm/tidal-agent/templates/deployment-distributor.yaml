@@ -1,0 +1,9 @@
+{{- if .Values.distributor.enabled }}
+{{- /*
+  P0 (iteration 7): adoption delivery is a deployed service, not an in-process
+  stub.  The apiserver reaches it over the internal service token; state lives
+  on a pod-local emptyDir because delivery receipts are also written back to
+  the task row (the JSON store only holds transient plan state).
+*/}}
+{{- include "tidal.deployment" (dict "root" $ "name" "tidal-distributor" "svc" .Values.distributor "image" .Values.images.distributor "port" 8006 "command" (list "python" "-m" "services.distributor.main")) }}
+{{- end }}

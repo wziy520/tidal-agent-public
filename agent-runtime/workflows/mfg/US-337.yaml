@@ -1,0 +1,164 @@
+id: US-337
+title: PPAP 文件包完整性与一致性核对
+task_type: review
+domain_cell: mfg
+priority: P0
+clearance: L3
+window: mfg-lowpeak
+version: 1
+checkpoint: step-level(per_file)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - mfg
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    ppap_pack_uri:
+      type: string
+      format: uri
+    customer_requirements_uri:
+      type: string
+      format: uri
+    submission_level:
+      type: integer
+      minimum: 1
+      maximum: 5
+      default: 3
+    internal_copy:
+      type: boolean
+      default: true
+    auto_send_customer:
+      type: boolean
+      default: false
+  required:
+  - project_space
+  - domain_cell
+  - ppap_pack_uri
+  - customer_requirements_uri
+  additionalProperties: true
+context_refs:
+- snapshot:${ppap_pack_uri}
+- snapshot:${customer_requirements_uri}
+- mcp:qms#get_ppap
+- mcp:plm#get_document
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - ppap
+  - requirements
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - ppap-gaps.xlsx
+  - signoff-status.json
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: ppap_check
+  inputs:
+    pack: s1.ppap
+    requirements: s1.requirements
+    level: ${submission_level}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - gap-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - ppap-gaps.xlsx
+    prompt: PFMEA/CP 版本不一致标阻断；客户版脱敏内部版保原文；需质量经理签批
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - ppap-gaps.xlsx
+    - signoff-status.json
+    - gap-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs:
+  - approval_record
+  checkpoint: true
+  retry: 2
+  type: approval_gate
+  inputs:
+    policy: two_party
+    note: 质量经理签批后才可提交客户
+    approvers:
+    - role:domain-owner
+    - role:security-officer
+    action: US-337-release
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - im
+  - inapp

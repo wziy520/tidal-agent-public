@@ -1,0 +1,163 @@
+id: US-369
+title: 标准/术语一致性与经验抽取
+task_type: doc
+domain_cell: corp
+priority: P0
+clearance: L1
+window: corp-window
+version: 1
+checkpoint: step-level(per_domain)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - corp
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    standards_uri:
+      type: string
+      format: uri
+    glossary_uri:
+      type: string
+      format: uri
+    domain_scope:
+      type: array
+      items:
+        type: string
+    duplicate_threshold:
+      type: number
+      minimum: 0
+      maximum: 1
+      default: 0.85
+    auto_merge:
+      type: boolean
+      default: false
+  required:
+  - project_space
+  - domain_cell
+  - standards_uri
+  - glossary_uri
+  - domain_scope
+  additionalProperties: true
+context_refs:
+- snapshot:${standards_uri}
+- snapshot:${glossary_uri}
+- mcp:knowledgebase#search
+- mcp:standard#get_document
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - standards
+  - glossary
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - terminology-issues.xlsx
+  - duplicate-cases.md
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: standard_terminology_check
+  fan_out: domain_scope
+  inputs:
+    standards: s1.standards
+    glossary: s1.glossary
+    threshold: ${duplicate_threshold}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - consistency-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - terminology-issues.xlsx
+    - duplicate-cases.md
+    prompt: 同义异名/一名多义/版本冲突；跨部经验附来源与适用范围，不直接合并
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - terminology-issues.xlsx
+    - duplicate-cases.md
+    - consistency-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+- kind: file_sync
+  path_prefix: u/US-369
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

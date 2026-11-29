@@ -1,0 +1,23 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Pooler
+metadata:
+  name: tidal-pg-pooler
+  namespace: tidal-system
+  labels:
+    app.kubernetes.io/name: tidal-pg-pooler
+    app.kubernetes.io/part-of: tidal-agent
+    tidal.io/role: pgbouncer
+spec:
+  cluster:
+    name: tidal-pg
+  instances: 2
+  type: rw
+  pgbouncer:
+    poolMode: transaction
+    parameters:
+      max_client_conn: "1000"
+      default_pool_size: "50"
+      min_pool_size: "10"
+      reserve_pool_size: "10"
+      server_idle_timeout: "60"
+      server_lifetime: "3600"

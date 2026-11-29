@@ -1,0 +1,164 @@
+id: US-347
+title: 入厂物流与线边库存差异核对
+task_type: data
+domain_cell: mfg
+priority: P0
+clearance: L2
+window: mfg-lowpeak
+version: 1
+checkpoint: step-level(per_warehouse)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - mfg
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    wms_inventory_uri:
+      type: string
+      format: uri
+    mes_consumption_uri:
+      type: string
+      format: uri
+    tms_arrival_uri:
+      type: string
+      format: uri
+    warehouses:
+      type: array
+      items:
+        type: string
+    auto_replenish:
+      type: boolean
+      default: false
+  required:
+  - project_space
+  - domain_cell
+  - wms_inventory_uri
+  - mes_consumption_uri
+  - tms_arrival_uri
+  - warehouses
+  additionalProperties: true
+context_refs:
+- snapshot:${wms_inventory_uri}
+- snapshot:${mes_consumption_uri}
+- snapshot:${tms_arrival_uri}
+- mcp:wms#get_inventory
+- mcp:mes#get_consumption
+- mcp:tms#get_shipment
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - inventory
+  - consumption
+  - arrivals
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - inventory-gap.xlsx
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: inventory_reconcile
+  fan_out: warehouses
+  inputs:
+    inv: s1.inventory
+    cons: s1.consumption
+    arrivals: s1.arrivals
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - gap-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - inventory-gap.xlsx
+    prompt: 账实差异与原因分类；低于安全库存给补货量与最晚到货；关联包装规格；不自动下单
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - inventory-gap.xlsx
+    - gap-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+- kind: file_sync
+  path_prefix: u/US-347
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - task.preempted
+  channels:
+  - im
+  - inapp

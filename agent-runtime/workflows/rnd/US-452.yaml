@@ -1,0 +1,120 @@
+id: US-452
+title: 外场数据脱敏与地理信息合规
+task_type: data
+priority: P0
+params_schema:
+  field_data_refs:
+    type: list[FieldDataRef]
+    min: 1
+    max: 1000
+  rules:
+    type: list[enum]
+    default:
+    - geo_grid
+    - face_blur
+    - plate_blur
+    - restricted_area
+  restricted_areas_ref:
+    type: mcp_ref
+  target_classification:
+    type: enum
+    default: internal
+context_refs:
+- mcp://M-19/field-data?refs=${field_data_refs}&mount=ro
+- mcp://M-19/maps/restricted-areas?ref=${restricted_areas_ref}
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - field_manifest
+  - restricted_areas
+  retry: 2
+  ckpt: false
+  in:
+    field_data_refs: ${field_data_refs}
+    restricted_areas_ref: ${restricted_areas_ref}
+- id: s2
+  type: geo_desensitize
+  uses: domain.geo_desensitize
+  out:
+  - desensitized_manifest
+  - desensitize_log
+  - evidence_json
+  retry: 1
+  ckpt: per file shard
+  needs:
+  - s1
+  in:
+    field_manifest: ${field_manifest}
+    rules: ${rules}
+    restricted_areas: ${restricted_areas}
+- id: s3
+  type: code_run
+  uses: domain.desense_verify
+  needs:
+  - s2
+  out:
+  - spotcheck_report
+  - compliance_report
+  retry: 1
+  ckpt: true
+  in:
+    desensitized_manifest: ${desensitized_manifest}
+    evidence_json: ${evidence_json}
+- id: s4
+  type: approval_gate
+  uses: common.approval_gate
+  needs:
+  - s3
+  out:
+  - export_approval
+  retry: 0
+  ckpt: false
+  in:
+    compliance_report: ${compliance_report}
+    target_classification: ${target_classification}
+    approvers:
+    - role:domain-owner
+    - role:security-officer
+    action: US-452-release
+    policy: two_party
+- id: s5
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s4
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    desensitized_manifest: ${desensitized_manifest}
+    compliance_report: ${compliance_report}
+    export_approval: ${export_approval}
+- id: s6
+  type: notify
+  uses: common.notify
+  needs:
+  - s5
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+- file_sync
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - approval.required
+  - gate.blocked
+  channels:
+  - im
+  - inapp
+clearance: L3
+domains:
+- verification
+checkpoint: 按文件分片检查点；坐标不可反推；证据包含规则版本/时间/操作者/哈希

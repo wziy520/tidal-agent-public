@@ -1,0 +1,180 @@
+{{- if and .Values.minio.erasure.enabled (eq .Values.minio.mode "internal") }}
+{{- $erasure := .Values.minio.erasure }}
+{{- $replicas := int $erasure.replicas }}
+{{- $drives := int $erasure.drivesPerNode }}
+{{- $objectLock := $erasure.objectLock }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tidal-minio-init
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" "tidal-minio-init") | nindent 4 }}
+    tidal.io/role: object-store
+data:
+  init.sh: |
+    #!/bin/sh
+    set -eu
+    mc alias set local "$MINIO_ENDPOINT" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD"
+    {{- range $bucket := $erasure.buckets }}
+    mc mb --ignore-existing {{ if and $objectLock.enabled (eq $bucket $objectLock.bucket) }}--with-lock{{ end }} "local/{{ $bucket }}"
+    mc version enable "local/{{ $bucket }}"
+    {{- end }}
+    {{- if $objectLock.enabled }}
+    mc retention set --default {{ $objectLock.mode }} {{ $objectLock.days }}d local/{{ $objectLock.bucket }}
+    {{- end }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: tidal-minio-init
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" "tidal-minio-init") | nindent 4 }}
+    tidal.io/role: object-store
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 3
+  template:
+    spec:
+      restartPolicy: OnFailure
+      securityContext:
+        {{- toYaml .Values.global.podSecurityContext | nindent 8 }}
+      containers:
+        - name: minio-init
+          image: minio/mc
+          command: ["/bin/sh", "/opt/tidal/init.sh"]
+          env:
+            - name: MINIO_ENDPOINT
+              value: http://tidal-minio.{{ .Values.namespace }}.svc.cluster.local:9000
+            - name: MINIO_ROOT_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.minio.internal.existingSecret }}
+                  key: root-user
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.minio.internal.existingSecret }}
+                  key: root-password
+          securityContext:
+            {{- toYaml .Values.global.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            - name: init
+              mountPath: /opt/tidal
+              readOnly: true
+      volumes:
+        - name: init
+          configMap:
+            name: tidal-minio-init
+            defaultMode: 0555
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tidal-minio
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" "tidal-minio") | nindent 4 }}
+    tidal.io/role: object-store
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: tidal-minio
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  ports:
+    - name: s3
+      port: 9000
+      targetPort: s3
+    - name: console
+      port: 9001
+      targetPort: console
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: tidal-minio
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" "tidal-minio") | nindent 4 }}
+    tidal.io/role: object-store
+spec:
+  serviceName: tidal-minio
+  replicas: {{ $replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tidal-minio
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tidal-minio
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/part-of: tidal-agent
+    spec:
+      priorityClassName: tidal-control-plane
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        {{- toYaml .Values.global.podSecurityContext | nindent 8 }}
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: tidal-minio
+              topologyKey: kubernetes.io/hostname
+      containers:
+        - name: minio
+          image: {{ .Values.minio.internal.image }}
+          args:
+            {{- range $i := until $replicas }}
+            - "http://tidal-minio-{{ $i }}.tidal-minio.{{ $.Values.namespace }}.svc.cluster.local:9000/data{0...{{ sub $drives 1 }}}"
+            {{- end }}
+          env:
+            - name: MINIO_ROOT_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.minio.internal.existingSecret }}
+                  key: root-user
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.minio.internal.existingSecret }}
+                  key: root-password
+            - name: MINIO_PROMETHEUS_AUTH_TYPE
+              value: public
+          ports:
+            - name: s3
+              containerPort: 9000
+            - name: console
+              containerPort: 9001
+          resources:
+            {{- toYaml .Values.minio.internal.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.global.containerSecurityContext | nindent 12 }}
+          readinessProbe:
+            httpGet:
+              path: /minio/health/live
+              port: s3
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          volumeMounts:
+            {{- range $d := until $drives }}
+            - name: data-{{ $d }}
+              mountPath: /data{{ $d }}
+            {{- end }}
+  volumeClaimTemplates:
+    {{- range $d := until $drives }}
+    - metadata:
+        name: data-{{ $d }}
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: {{ $.Values.minio.internal.storage.storageClass }}
+        resources:
+          requests:
+            storage: {{ $.Values.minio.internal.storage.size }}
+    {{- end }}
+{{- end }}

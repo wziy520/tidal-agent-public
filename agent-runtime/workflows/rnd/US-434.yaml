@@ -1,0 +1,96 @@
+id: US-434
+title: 多语言文案抽取与缺失键检查
+task_type: doc
+priority: P1
+params_schema:
+  repo:
+    type: RepoRef
+  resource_paths:
+    type: list[str]
+    max: 200
+  languages:
+    type: list[str]
+    min: 1
+    max: 40
+  glossary_uri:
+    type: s3_uri
+context_refs:
+- mcp://M-01/git/repos/${repo.url}?ref=${repo.ref}&ro=true
+- mcp://M-13/tms/projects?repo=${repo.url}&ro=true
+steps:
+- id: s1
+  type: git_clone
+  uses: common.git_clone
+  out:
+  - workspace
+  retry: 2
+  ckpt: false
+  in:
+    repo: ${repo}
+- id: s2
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - glossary
+  - tms_state
+  retry: 2
+  ckpt: false
+  needs:
+  - s1
+  in:
+    languages: ${languages}
+    glossary_uri: ${glossary_uri}
+- id: s3
+  type: i18n_key_audit
+  uses: domain.i18n_key_audit
+  needs:
+  - s1
+  - s2
+  out:
+  - keys_jsonl
+  - missing_json
+  - placeholder_errors
+  retry: 1
+  ckpt: per language
+  in:
+    workspace: ${workspace}
+    resource_paths: ${resource_paths}
+    languages: ${languages}
+    glossary: ${glossary}
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    keys_jsonl: ${keys_jsonl}
+    missing_json: ${missing_json}
+    placeholder_errors: ${placeholder_errors}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+- file_sync
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L1
+domains:
+- software
+- support
+checkpoint: 按语言检查点；含未发布名称的文案按 L2 标记禁出域

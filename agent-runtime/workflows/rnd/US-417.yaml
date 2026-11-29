@@ -1,0 +1,77 @@
+id: US-417
+title: 任务栈与内存占用分析
+task_type: data
+priority: P1
+params_schema:
+  trace_uri:
+    type: s3_uri
+  map_uri:
+    type: s3_uri
+  stack_margin_threshold:
+    type: float
+    default: 15.0
+context_refs:
+- mcp://M-03/artifacts/map-files?uri=${map_uri}
+- s3://tidal-artifacts/${tenant}/${task}/
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - trace
+  - map_file
+  retry: 2
+  ckpt: false
+  in:
+    trace_uri: ${trace_uri}
+    map_uri: ${map_uri}
+- id: s2
+  type: rtos_trace_analysis
+  uses: domain.rtos_trace_analysis
+  out:
+  - stack_watermark_json
+  - heap_frag_json
+  - irq_latency_json
+  retry: 1
+  ckpt: false
+  needs:
+  - s1
+  in:
+    trace: ${trace}
+    map_file: ${map_file}
+    stack_margin_threshold: ${stack_margin_threshold}
+- id: s3
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s2
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    stack_watermark_json: ${stack_watermark_json}
+    heap_frag_json: ${heap_frag_json}
+    irq_latency_json: ${irq_latency_json}
+- id: s4
+  type: notify
+  uses: common.notify
+  needs:
+  - s3
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L2
+domains:
+- firmware
+checkpoint: 无需检查点；map 缺失以可读错误失败，不输出臆测结果

@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# P2 image admission webhook (Harbor scan + cosign key mode).
+# Kept out of ../../addons on purpose: enabling it changes cluster admission
+# behaviour and requires cert-manager + the Harbor robot secret.  Apply with:
+#   kubectl apply -k deploy/kustomize/addons/admissionwebhook
+resources:
+  - certificate.yaml
+  - deployment.yaml
+  - service.yaml
+  - pdb.yaml
+  - webhook.yaml

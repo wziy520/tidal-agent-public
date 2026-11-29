@@ -1,0 +1,159 @@
+id: US-322
+title: 网格质量与模型一致性检查
+task_type: review
+domain_cell: rnd
+priority: P1
+clearance: L3
+window: rnd-default
+version: 1
+checkpoint: step-level(per_model)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - rnd
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    model_ids:
+      type: array
+      items:
+        type: string
+      minItems: 1
+      maxItems: 50
+    material_lib_ref:
+      type: string
+    check_categories:
+      type: array
+      items:
+        type: string
+        enum:
+        - mesh_quality
+        - material_missing
+        - boundary_anomaly
+    block_on_fatal:
+      type: boolean
+      default: true
+  required:
+  - project_space
+  - domain_cell
+  - model_ids
+  - material_lib_ref
+  - check_categories
+  additionalProperties: true
+context_refs:
+- mcp:simdata#get_model_metadata
+- mcp:materiallib#get_params
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - models
+  - material_lib
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - model-check.md
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: model_quality_check
+  fan_out: model_ids
+  inputs:
+    models: s1.models
+    matlib: s1.material_lib
+    categories: ${check_categories}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - check-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - model-check.md
+    prompt: 阻断问题建议禁止提交求解并说明依据
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - model-check.md
+    - check-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+- kind: file_sync
+  path_prefix: u/US-322
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

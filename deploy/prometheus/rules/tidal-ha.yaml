@@ -1,0 +1,115 @@
+# E5: HA/DR, backup/PITR, control-plane and compliance alerting.
+groups:
+  - name: tidal-ha-recording
+    interval: 30s
+    rules:
+      - record: tidal:backup_age_seconds:5m
+        expr: time() - backup_last_success_timestamp
+      - record: tidal:wal_archive_lag:5m
+        expr: max(wal_archive_lag_seconds)
+      - record: tidal:pg_replication_lag:5m
+        expr: max(pg_replication_lag_seconds)
+
+  - name: tidal-ha-dr
+    rules:
+      - alert: RunnerNotReady
+        expr: |
+          (sum(kube_deployment_status_replicas_ready{namespace="tidal-system", deployment="tidal-runner"}) or vector(0)) < 1
+        for: 2m
+        labels: {severity: P0, service: runner}
+        annotations:
+          summary: "runner 就绪副本 <1 超过 2 分钟（/readyz 失败或依赖缺失）"
+          runbook: "https://runbook.internal/tidal#runner-not-ready"
+      - alert: PolicyBundleStale
+        expr: |
+          (policy_bundle_age_seconds > 86400) or (increase(policy_bundle_verify_failures_total[10m]) > 0)
+        for: 10m
+        labels: {severity: P1, service: policy}
+        annotations:
+          summary: "策略 bundle 年龄 >24h 或验签失败"
+          runbook: "https://runbook.internal/tidal#policy-bundle-stale"
+      - alert: PolicyDenySpike
+        expr: sum(rate(policy_decisions_total{hard_deny="true"}[5m])) > 1
+        for: 5m
+        labels: {severity: P1, service: policy}
+        annotations:
+          summary: "硬拒绝/越权拒绝 5 分钟速率异常升高"
+          runbook: "https://runbook.internal/tidal#policy-deny-spike"
+      - alert: BudgetUnavailable
+        expr: sum(rate(mgw_budget_unavailable_total[5m])) > 0
+        for: 1m
+        labels: {severity: P1, service: model-gateway}
+        annotations:
+          summary: "Redis/PG 预算不可用 >1 分钟（fail-closed）"
+          runbook: "https://runbook.internal/tidal#budget-unavailable"
+      - alert: LeaseExpirySurge
+        expr: sum(increase(credential_lease_revoke_total{reason=~"expired|revoked"}[10m])) > 10
+        for: 5m
+        labels: {severity: P2, service: vault}
+        annotations:
+          summary: "凭据租约过期/吊销异常升高"
+          runbook: "https://runbook.internal/tidal#lease-expiry-surge"
+      - alert: AuditAnchorFailed
+        expr: |
+          (audit_anchor_age_seconds > 93600) or (increase(audit_anchor_failures_total[10m]) > 0)
+        for: 10m
+        labels: {severity: P0, service: audit}
+        annotations:
+          summary: "Merkle 锚定失败或锚点年龄 >26h"
+          runbook: "https://runbook.internal/tidal#audit-anchor-failed"
+      - alert: ChangesetPartialStuck
+        expr: max(changeset_plan_oldest_partial_age_seconds) > 86400
+        for: 10m
+        labels: {severity: P2, service: distributor}
+        annotations:
+          summary: "partial 分发计划 >24h 未收敛"
+          runbook: "https://runbook.internal/tidal#changeset-partial-stuck"
+      - alert: BackupFailed
+        expr: (time() - backup_last_success_timestamp) > 93600
+        for: 5m
+        labels: {severity: P0, service: backup}
+        annotations:
+          summary: "备份失败或最近成功备份 >26h"
+          runbook: "https://runbook.internal/tidal#backup-failed"
+      - alert: WALArchiveLag
+        expr: wal_archive_lag_seconds > 900
+        for: 5m
+        labels: {severity: P1, service: postgresql}
+        annotations:
+          summary: "WAL 归档延迟 >15 分钟"
+          runbook: "https://runbook.internal/tidal#wal-archive-lag"
+      - alert: PGReplicationLag
+        expr: pg_replication_lag_seconds > 30
+        for: 1m
+        labels: {severity: P1, service: postgresql}
+        annotations:
+          summary: "PostgreSQL 复制延迟 >30 秒"
+          runbook: "https://runbook.internal/tidal#pg-replication-lag"
+      - alert: RedisFailover
+        expr: increase(redis_sentinel_failover_total[15m]) > 0
+        for: 1m
+        labels: {severity: P1, service: redis}
+        annotations:
+          summary: "Redis Sentinel 发生主备切换"
+          runbook: "https://runbook.internal/tidal#redis-failover"
+      - alert: EgressDeniedSpike
+        expr: sum(rate(egress_denied_total[5m])) > 10
+        for: 5m
+        labels: {severity: P1, service: security}
+        annotations:
+          summary: "egress 拒绝速率异常升高（疑似逃逸/配置错误）"
+          runbook: "https://runbook.internal/tidal#egress-denied-spike"
+      - alert: CertificateExpiry
+        expr: min(certmanager_certificate_expiration_time_seconds - time()) < 2592000
+        for: 1m
+        labels: {severity: P2, service: security}
+        annotations:
+          summary: "内部 TLS/客户端证书 <30 天到期"
+          runbook: "https://runbook.internal/tidal#certificate-expiry"
+      - alert: AlertDeliveryFailing
+        expr: increase(alert_delivery_failures_total[15m]) > 0
+        for: 5m
+        labels: {severity: P1, service: alertmanager}
+        annotations:
+          summary: "告警投递失败（Alertmanager/webhook 不可达）"
+          runbook: "https://runbook.internal/tidal#alert-delivery-failing"

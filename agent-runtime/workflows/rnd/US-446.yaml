@@ -1,0 +1,96 @@
+id: US-446
+title: 需求到系统测试用例生成
+task_type: doc
+priority: P1
+params_schema:
+  requirement_doc_uri:
+    type: s3_uri
+  requirement_version:
+    type: str
+  history_case_lib:
+    type: mcp_ref
+  dimensions:
+    type: list[enum]
+    default:
+    - normal
+    - boundary
+    - exception
+context_refs:
+- mcp://M-04/plm/requirements?version=${requirement_version}
+- mcp://M-12/testmgmt/case-library?ref=${history_case_lib}
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - requirements
+  - history_cases
+  retry: 2
+  ckpt: false
+  in:
+    requirement_doc_uri: ${requirement_doc_uri}
+    history_case_lib: ${history_case_lib}
+- id: s2
+  type: req_testcase_gen
+  uses: domain.req_testcase_gen
+  out:
+  - testcases_jsonl
+  - coverage_matrix
+  - ambiguous_list
+  retry: 1
+  ckpt: per chapter
+  needs:
+  - s1
+  in:
+    requirements: ${requirements}
+    history_cases: ${history_cases}
+    dimensions: ${dimensions}
+- id: s3
+  type: llm_infer
+  uses: common.llm_infer
+  needs:
+  - s2
+  out:
+  - clarification_md
+  retry: 2
+  ckpt: true
+  in:
+    ambiguous_list: ${ambiguous_list}
+    prompt: 基于上游输入生成 clarification_md；仅引用给定材料，禁止臆造数据。
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s2
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    testcases_jsonl: ${testcases_jsonl}
+    coverage_matrix: ${coverage_matrix}
+    clarification_md: ${clarification_md}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+- file_sync
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L2
+domains:
+- verification
+checkpoint: 按章节检查点；歧义需求列「待澄清」，复用历史用例标注来源

@@ -1,0 +1,115 @@
+id: US-425
+title: 多芯片/多板型 CI 矩阵构建
+task_type: code_eval
+priority: P0
+params_schema:
+  repo:
+    type: RepoRef
+  chips:
+    type: list[enum]
+    min: 1
+    max: 8
+  boards:
+    type: list[BoardRef]
+    min: 1
+    max: 32
+  configs:
+    type: list[enum]
+    min: 1
+    max: 4
+  sign:
+    type: bool
+    default: true
+  max_concurrency:
+    type: int
+    default: 36
+context_refs:
+- mcp://M-01/git/repos/${repo.url}?ref=${repo.ref}&ro=true
+- mcp://M-02/ci/build-farm?capability=multi-chip
+- mcp://M-03/artifacts/project/${repo.url}?rw=controlled
+steps:
+- id: s1
+  type: git_clone
+  uses: common.git_clone
+  out:
+  - workspace
+  retry: 2
+  ckpt: false
+  in:
+    repo: ${repo}
+- id: s2
+  type: code_run
+  uses: domain.expand_matrix
+  out:
+  - matrix_cells
+  retry: 1
+  ckpt: false
+  needs:
+  - s1
+  in:
+    chips: ${chips}
+    boards: ${boards}
+    configs: ${configs}
+- id: s3
+  type: firmware_build_matrix
+  uses: domain.firmware_build_matrix
+  needs:
+  - s1
+  - s2
+  out:
+  - child_results_jsonl
+  - artifacts
+  retry: 1
+  ckpt: per cell（父子任务）
+  in:
+    workspace: ${workspace}
+    matrix_cells: ${matrix_cells}
+    sign: ${sign}
+- id: s4
+  type: code_run
+  uses: domain.matrix_summary
+  needs:
+  - s3
+  out:
+  - summary_json
+  - env_failures
+  retry: 1
+  ckpt: true
+  in:
+    child_results_jsonl: ${child_results_jsonl}
+- id: s5
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s4
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    summary_json: ${summary_json}
+    artifacts: ${artifacts}
+- id: s6
+  type: notify
+  uses: common.notify
+  needs:
+  - s5
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - gate.blocked
+  channels:
+  - im
+  - inapp
+clearance: L2
+domains:
+- firmware
+checkpoint: 按 {芯片×板型×配置} 组合检查点；父任务汇总成功/失败/跳过；超配额显示排队预估

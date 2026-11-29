@@ -1,0 +1,44 @@
+{{- if .Values.tenantProvisioning.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: tidal-provision-tenants
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" "tidal-provision-tenants") | nindent 4 }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "5"
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        {{- include "tidal.selectorLabels" (dict "root" $ "name" "tidal-provision-tenants") | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      serviceAccountName: tidal-runner
+      securityContext:
+        {{- toYaml .Values.global.podSecurityContext | nindent 8 }}
+      containers:
+        - name: provisioner
+          image: {{ include "tidal.image" (dict "root" $ "image" .Values.tenantProvisioning.image "fallback" .Values.tenantProvisioning.image) }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          args: ["--all", "--concurrency", {{ .Values.tenantProvisioning.concurrency | quote }}]
+          envFrom:
+            - configMapRef:
+                name: tidal-config
+          env:
+            - name: TIDAL_PG_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.existingSecret }}
+                  key: pg-dsn
+          resources:
+            requests: {cpu: 250m, memory: 256Mi}
+            limits: {cpu: "1", memory: 512Mi}
+          securityContext:
+            {{- toYaml .Values.global.containerSecurityContext | nindent 12 }}
+{{- end }}

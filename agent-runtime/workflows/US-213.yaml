@@ -1,0 +1,98 @@
+id: US-213
+title: 多项目周报自动汇总与口径对齐
+task_type: doc
+domain_cell: periodic
+priority: P1
+clearance: L2
+window: periodic-window
+version: 2
+checkpoint: step-level(per_run)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+    domain_cell:
+      type: string
+    rules:
+      type: array
+      items:
+        type: string
+    doc_kind:
+      type: string
+    scope:
+      type: string
+    reported_projects:
+      type: array
+      items:
+        type: string
+  additionalProperties: true
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - project-weekly-metrics.json
+  checkpoint: true
+  retry: 2
+  type: data_query
+  inputs:
+    sql: SELECT project_id, metric, value, unit, reported_at FROM bi.weekly_metrics WHERE week = date_trunc('week', current_date) ORDER BY project_id, metric
+    max_rows: 5000
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - metric-catalog.json
+  checkpoint: true
+  retry: 2
+  type: data_query
+  inputs:
+    sql: SELECT metric, definition, owner_unit, updated_at FROM bi.metric_catalog ORDER BY metric
+    max_rows: 1000
+- id: s3
+  depends_on:
+  - s1
+  - s2
+  outputs:
+  - weekly-report.md
+  - caliber-drift.json
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    prompt: 汇总 ${s1.row_count} 条多项目周报指标，按 ${s2.row_count} 条指标目录核对口径，列出不一致项与整改建议，输出管理周报草稿和口径漂移清单。
+    artifacts:
+    - project-weekly-metrics.json
+    - metric-catalog.json
+    temperature: 0.0
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - weekly-report.md
+    - caliber-drift.json
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+- kind: file_sync
+  path_prefix: periodic/US-213
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

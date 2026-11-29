@@ -1,0 +1,94 @@
+id: US-443
+title: 图纸变更影响分析
+task_type: review
+priority: P2
+params_schema:
+  drawing_ref:
+    type: mcp_ref
+  change_description:
+    type: str
+    max: 4000
+  include_docs:
+    type: bool
+    default: true
+context_refs:
+- mcp://M-04/plm/bom-structure?drawing=${drawing_ref}
+- mcp://M-04/plm/change-history?drawing=${drawing_ref}
+- mcp://M-10/wiki/manufacturing-docs?by_drawing=true
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - bom_structure
+  - change_history
+  - doc_refs
+  retry: 2
+  ckpt: false
+  in:
+    drawing_ref: ${drawing_ref}
+    change_description: ${change_description}
+- id: s2
+  type: drawing_change_impact
+  uses: domain.drawing_change_impact
+  out:
+  - impact_json
+  - data_gaps
+  retry: 1
+  ckpt: false
+  needs:
+  - s1
+  in:
+    bom_structure: ${bom_structure}
+    change_history: ${change_history}
+    change_description: ${change_description}
+- id: s3
+  type: llm_infer
+  uses: common.llm_infer
+  needs:
+  - s2
+  out:
+  - impact_report_md
+  - owners_json
+  retry: 2
+  ckpt: true
+  in:
+    impact_json: ${impact_json}
+    doc_refs: ${doc_refs}
+    prompt: 基于上游输入生成 impact_report_md；仅引用给定材料，禁止臆造数据。
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s2
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    impact_report_md: ${impact_report_md}
+    owners_json: ${owners_json}
+    data_gaps: ${data_gaps}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L2
+domains:
+- hardware
+checkpoint: 无需检查点；BOM 不完整时明确提示数据缺口，不给出不完整结论

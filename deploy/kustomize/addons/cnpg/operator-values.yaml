@@ -1,0 +1,27 @@
+# Values for the upstream CloudNativePG operator Helm release (cnpg/cloudnative-pg).
+# Install (pinned, production):
+#   helm repo add cnpg https://cloudnative-pg.github.io/charts
+#   helm upgrade --install cnpg cnpg/cloudnative-pg -n cnpg-system --create-namespace \
+#     --version 0.23.2 -f deploy/kustomize/addons/cnpg/operator-values.yaml --wait
+# The operator is deliberately NOT rendered by this repository's chart: CRDs
+# and controller RBAC have an independent upgrade lifecycle.
+replicaCount: 2
+resources:
+  requests: {cpu: 200m, memory: 256Mi}
+  limits: {cpu: 1, memory: 1Gi}
+monitoring:
+  podMonitorEnabled: true
+  grafanaDashboard:
+    create: false
+nodeSelector:
+  tidal.io/control-plane: "true"
+tolerations: []
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        podAffinityTerm:
+          topologyKey: kubernetes.io/hostname
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: cloudnative-pg

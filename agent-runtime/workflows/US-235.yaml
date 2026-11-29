@@ -1,0 +1,96 @@
+id: US-235
+title: 服务质量周报与坐席辅导要点
+task_type: data
+domain_cell: periodic
+priority: P1
+clearance: L2
+window: periodic-window
+version: 2
+checkpoint: step-level(per_run)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+    domain_cell:
+      type: string
+    rules:
+      type: array
+      items:
+        type: string
+    doc_kind:
+      type: string
+    scope:
+      type: string
+    team_id:
+      type: string
+  additionalProperties: true
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - ticket-metrics.json
+  checkpoint: true
+  retry: 2
+  type: data_query
+  inputs:
+    sql: SELECT agent_id, handled, first_response_s, csat, reopen_rate FROM service.ticket_metrics WHERE week = date_trunc('week', current_date) ORDER BY agent_id
+    max_rows: 3000
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - quality-reviews.json
+  checkpoint: true
+  retry: 2
+  type: data_query
+  inputs:
+    sql: SELECT agent_id, review_score, review_note FROM service.quality_reviews WHERE review_week = date_trunc('week', current_date) ORDER BY agent_id
+    max_rows: 3000
+- id: s3
+  depends_on:
+  - s1
+  - s2
+  outputs:
+  - service-quality-weekly.md
+  - coaching-points.json
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    prompt: 基于 ${s1.row_count} 条服务质量指标与 ${s2.row_count} 条质检记录生成服务质量周报，按坐席给出可执行的辅导要点，并对 CSAT 或首响异常的坐席标注改进项。
+    artifacts:
+    - ticket-metrics.json
+    - quality-reviews.json
+    temperature: 0.1
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - service-quality-weekly.md
+    - coaching-points.json
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+- kind: file_sync
+  path_prefix: periodic/US-235
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

@@ -1,0 +1,99 @@
+id: US-418
+title: OTA 差分包与回滚校验
+task_type: code_eval
+priority: P1
+params_schema:
+  old_bin:
+    type: ArtifactRef
+  new_bin:
+    type: ArtifactRef
+  devices:
+    type: list[DeviceRef]
+    min: 1
+    max: 50
+  power_cut_points:
+    type: list[int]
+    default:
+    - 10
+    - 50
+    - 90
+context_refs:
+- mcp://M-03/artifacts/binaries?refs=${old_bin},${new_bin}
+- mcp://M-05/hil/devices?ids=${devices}
+- mcp://M-20/hsm/signing-keys?purpose=ota&ref_only=true
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - bin_meta
+  - device_meta
+  retry: 2
+  ckpt: false
+  in:
+    old_bin: ${old_bin}
+    new_bin: ${new_bin}
+    devices: ${devices}
+- id: s2
+  type: ota_diff_rollback
+  uses: domain.ota_diff_rollback
+  out:
+  - diff_pkg
+  - upgrade_logs
+  - rollback_logs
+  retry: 1
+  ckpt: per device
+  needs:
+  - s1
+  in:
+    bin_meta: ${bin_meta}
+    device_meta: ${device_meta}
+    power_cut_points: ${power_cut_points}
+- id: s3
+  type: code_run
+  uses: domain.ota_verify
+  needs:
+  - s2
+  out:
+  - verify_report_md
+  retry: 1
+  ckpt: true
+  in:
+    diff_pkg: ${diff_pkg}
+    upgrade_logs: ${upgrade_logs}
+    rollback_logs: ${rollback_logs}
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    diff_pkg: ${diff_pkg}
+    verify_report_md: ${verify_report_md}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+- file_sync
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L2
+domains:
+- firmware
+checkpoint: 按设备检查点；签名校验失败标为预期行为；私钥不出 HSM

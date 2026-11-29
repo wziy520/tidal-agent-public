@@ -1,0 +1,165 @@
+id: US-355
+title: 年度预算与滚动预测多情景
+task_type: data
+domain_cell: corp
+priority: P0
+clearance: L3
+window: corp-window
+version: 1
+checkpoint: step-level(per_scenario)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - corp
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    assumptions_uri:
+      type: string
+      format: uri
+    erp_actual_ref:
+      type: string
+    scenarios:
+      type: array
+      items:
+        type: string
+        enum:
+        - base
+        - optimistic
+        - pessimistic
+      default:
+      - base
+      - optimistic
+      - pessimistic
+    horizon_months:
+      type: integer
+      default: 12
+    month_end_guard:
+      type: boolean
+      default: true
+  required:
+  - project_space
+  - domain_cell
+  - assumptions_uri
+  - erp_actual_ref
+  additionalProperties: true
+context_refs:
+- snapshot:${assumptions_uri}
+- mcp:erp#get_actuals
+- mcp:bi#get_metric
+- mcp:budget#get_plan
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - assumptions
+  - actuals
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+    month_end_guard: ${month_end_guard}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - budget-scenarios.xlsx
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: fpna_analysis
+  fan_out: scenarios
+  inputs:
+    mode: scenario
+    assumptions: s1.assumptions
+    actuals: s1.actuals
+    horizon: ${horizon_months}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - scenario-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - budget-scenarios.xlsx
+    prompt: 基准/乐观/悲观收入毛利费用现金流；假设不一致列差异不静默覆盖；标机密-预算
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - budget-scenarios.xlsx
+    - scenario-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+  - email

@@ -1,0 +1,96 @@
+id: US-214
+title: 里程碑风险扫描与预警清单
+task_type: review
+domain_cell: periodic
+priority: P1
+clearance: L2
+window: periodic-window
+version: 2
+checkpoint: step-level(per_run)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+    domain_cell:
+      type: string
+    rules:
+      type: array
+      items:
+        type: string
+    doc_kind:
+      type: string
+    scope:
+      type: string
+    risk_threshold:
+      type: integer
+  additionalProperties: true
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - milestones.json
+  checkpoint: true
+  retry: 2
+  type: data_query
+  inputs:
+    sql: SELECT milestone_id, program, name, due_date, status, completion_pct FROM pm.milestones WHERE due_date >= current_date - interval '14 days' ORDER BY due_date
+    max_rows: 2000
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - blockers.json
+  checkpoint: true
+  retry: 2
+  type: data_query
+  inputs:
+    sql: SELECT milestone_id, blocker, severity, opened_at FROM pm.blockers WHERE status <> 'closed' ORDER BY opened_at
+    max_rows: 2000
+- id: s3
+  depends_on:
+  - s1
+  - s2
+  outputs:
+  - risk-register.json
+  - risk-alert.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    prompt: 对 ${s1.row_count} 个在途里程碑和 ${s2.row_count} 个未关闭阻塞项做风险分级，输出风险登记表与需立即预警的里程碑清单，标明责任人与建议动作。
+    artifacts:
+    - milestones.json
+    - blockers.json
+    temperature: 0.1
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - risk-register.json
+    - risk-alert.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+- kind: file_sync
+  path_prefix: periodic/US-214
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

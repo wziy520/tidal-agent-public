@@ -1,0 +1,378 @@
+{
+  "uid": "tidal-scheduling",
+  "title": "TidalAgent / 02 潮汐调度",
+  "schemaVersion": 39,
+  "refresh": "10s",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "tags": [
+    "tidal",
+    "scheduling"
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "cluster",
+        "type": "query",
+        "query": "label_values(up, cluster)",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "tidal-prometheus"
+        }
+      },
+      {
+        "name": "tenant",
+        "type": "query",
+        "query": "label_values(tidal_queue_depth, tenant)",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "tidal-prometheus"
+        },
+        "includeAll": true,
+        "multi": true
+      },
+      {
+        "name": "window",
+        "type": "custom",
+        "options": [
+          {
+            "text": "current",
+            "value": "current"
+          },
+          {
+            "text": "last-night",
+            "value": "last-night"
+          }
+        ]
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "窗口开关（准入/暂停/紧急抢占）",
+      "type": "state-timeline",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tidal-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "tidal_window_open",
+          "legendFormat": "window_open"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "距下次切换倒计时",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tidal-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "tidal_window_next_transition_seconds",
+          "legendFormat": "{{next_state}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "手动覆盖标记",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tidal-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "tidal_calendar_override{mode!=\"auto\"}",
+          "legendFormat": "{{mode}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Headroom（θ_start=0.25 / θ_stop=0.15 / TP8=0.35）",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tidal-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "tidal_headroom{pool=\"default\"}",
+          "legendFormat": "default"
+        },
+        {
+          "refId": "B",
+          "expr": "tidal_headroom{pool=\"tp8\"}",
+          "legendFormat": "tp8"
+        },
+        {
+          "refId": "C",
+          "expr": "vector(0.25)",
+          "legendFormat": "theta_start"
+        },
+        {
+          "refId": "D",
+          "expr": "vector(0.15)",
+          "legendFormat": "theta_stop"
+        },
+        {
+          "refId": "E",
+          "expr": "vector(0.35)",
+          "legendFormat": "tp8_theta_start"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Headroom 数据新鲜度",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tidal-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "tidal_headroom_stale",
+          "legendFormat": "stale"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "排队数（全局/租户/类型）",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tidal-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(tidal_queue_depth{scope=\"global\"})",
+          "legendFormat": "global"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (tenant) (tidal_queue_depth)",
+          "legendFormat": "{{tenant}}"
+        },
+        {
+          "refId": "C",
+          "expr": "sum by (task_type) (tidal_queue_depth)",
+          "legendFormat": "type {{task_type}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "排队时长 p50/p95/p99 与最老年龄",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tidal-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(tidal_queue_wait_seconds_bucket[5m])))",
+          "legendFormat": "p50"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(tidal_queue_wait_seconds_bucket[5m])))",
+          "legendFormat": "p95"
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(tidal_queue_wait_seconds_bucket[5m])))",
+          "legendFormat": "p99"
+        },
+        {
+          "refId": "D",
+          "expr": "max by (tenant) (tidal_queue_oldest_age_seconds)",
+          "legendFormat": "oldest {{tenant}}"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "准入/完成/失败速率",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tidal-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(tidal_admission_total{result=\"admitted\"}[1m]))",
+          "legendFormat": "admitted"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(rate(tidal_tasks_total{state=\"SUCCEEDED\"}[5m]))",
+          "legendFormat": "succeeded"
+        },
+        {
+          "refId": "C",
+          "expr": "sum(rate(tidal_tasks_total{state=\"FAILED\"}[5m]))",
+          "legendFormat": "failed"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "每分钟抢占次数与原因",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tidal-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (reason) (rate(tidal_preemption_total[5m])) * 60",
+          "legendFormat": "{{reason}}"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "checkpoint 成功/失败率",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tidal-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(tidal_checkpoint_total{result=\"ok\"}[10m])) / clamp_min(sum(rate(tidal_checkpoint_total[10m])), 1)",
+          "legendFormat": "ok ratio"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(rate(tidal_checkpoint_total{result=\"failed\"}[10m])) / clamp_min(sum(rate(tidal_checkpoint_total[10m])), 1)",
+          "legendFormat": "failed ratio"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "title": "抢占恢复耗时 p95",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tidal-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(tidal_resume_seconds_bucket[5m])))",
+          "legendFormat": "p95"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "title": "Drain 进度/剩余 Pod",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tidal-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(tidal_tasks_total{state=\"RUNNING\",draining=\"true\"})",
+          "legendFormat": "draining tasks"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(tidal_pods_running{phase=\"draining\"})",
+          "legendFormat": "draining pods"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "title": "成本：token/s、CPU·h/h、RMB/h",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tidal-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(tidal_llm_tokens_total[1h]))",
+          "legendFormat": "tokens/s"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(rate(tidal_agent_cpu_seconds_total[1h])) / 3600",
+          "legendFormat": "cpu_hours/h"
+        },
+        {
+          "refId": "C",
+          "expr": "(sum(rate(tidal_agent_cpu_seconds_total[1h])) / 3600) * 1.2",
+          "legendFormat": "RMB/h"
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "title": "训练节点池（headroom/PSI/dataloader/吞吐劣化）",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tidal-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "tidal_pool_headroom{pool=\"training\"}",
+          "legendFormat": "training headroom"
+        },
+        {
+          "refId": "B",
+          "expr": "vector(0.25)",
+          "legendFormat": "theta_start"
+        },
+        {
+          "refId": "C",
+          "expr": "vector(0.15)",
+          "legendFormat": "theta_stop"
+        },
+        {
+          "refId": "D",
+          "expr": "max(rate(node_pressure_cpu_waiting_seconds_total{pool=\"training\"}[5m]))",
+          "legendFormat": "training PSI"
+        },
+        {
+          "refId": "E",
+          "expr": "max(tidal_training_dataloader_stall_seconds)",
+          "legendFormat": "dataloader stall (s)"
+        },
+        {
+          "refId": "F",
+          "expr": "max(tidal_training_throughput_degradation_ratio)",
+          "legendFormat": "throughput degradation"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,158 @@
+id: US-352
+title: 来料质量趋势与索赔证据链
+task_type: data
+domain_cell: mfg
+priority: P1
+clearance: L3
+window: mfg-lowpeak
+version: 1
+checkpoint: step-level(per_supplier)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - mfg
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    incoming_inspection_ref:
+      type: string
+    line_defect_ref:
+      type: string
+    supplier_batch_ref:
+      type: string
+    months:
+      type: integer
+      minimum: 1
+      maximum: 24
+      default: 6
+    claim_threshold:
+      type: number
+      default: 0.8
+  required:
+  - project_space
+  - domain_cell
+  - incoming_inspection_ref
+  - line_defect_ref
+  - supplier_batch_ref
+  additionalProperties: true
+context_refs:
+- mcp:qms#get_incoming
+- mcp:mes#get_defects
+- mcp:srm#get_supplier
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - incoming
+  - defects
+  - batches
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - incoming-trend.xlsx
+  - claim-evidence.md
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: incoming_quality_trend
+  fan_out: suppliers
+  inputs:
+    incoming: s1.incoming
+    defects: s1.defects
+    batches: s1.batches
+    months: ${months}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - trend-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - incoming-trend.xlsx
+    - claim-evidence.md
+    prompt: 批次合格率趋势/Top 不良/排名；停线损失含工时与照片索引；证据不足明确不建议索赔
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - incoming-trend.xlsx
+    - claim-evidence.md
+    - trend-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

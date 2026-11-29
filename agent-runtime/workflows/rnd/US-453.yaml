@@ -1,0 +1,95 @@
+id: US-453
+title: 回归集健康度评估
+task_type: data
+priority: P2
+params_schema:
+  case_lib_ref:
+    type: mcp_ref
+  execution_history_days:
+    type: int
+    default: 180
+  redundancy_threshold:
+    type: float
+    default: 0.85
+context_refs:
+- mcp://M-12/testmgmt/cases?ref=${case_lib_ref}
+- mcp://M-12/testmgmt/results?days=${execution_history_days}
+- mcp://M-04/plm/requirements?coverage=true
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - cases
+  - history
+  - requirement_map
+  retry: 2
+  ckpt: false
+  in:
+    case_lib_ref: ${case_lib_ref}
+    execution_history_days: ${execution_history_days}
+- id: s2
+  type: regression_health
+  uses: domain.regression_health
+  out:
+  - health_json
+  - coverage_gaps
+  - redundancy_list
+  retry: 1
+  ckpt: false
+  needs:
+  - s1
+  in:
+    cases: ${cases}
+    history: ${history}
+    requirement_map: ${requirement_map}
+    redundancy_threshold: ${redundancy_threshold}
+- id: s3
+  type: llm_infer
+  uses: common.llm_infer
+  needs:
+  - s2
+  out:
+  - optimization_md
+  retry: 2
+  ckpt: true
+  in:
+    health_json: ${health_json}
+    coverage_gaps: ${coverage_gaps}
+    prompt: 基于上游输入生成 optimization_md；仅引用给定材料，禁止臆造数据。
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    health_json: ${health_json}
+    coverage_gaps: ${coverage_gaps}
+    redundancy_list: ${redundancy_list}
+    optimization_md: ${optimization_md}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L2
+domains:
+- verification
+checkpoint: 无需检查点；建议删除项附理由与影响评估，不直接删除

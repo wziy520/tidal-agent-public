@@ -1,0 +1,154 @@
+id: US-363
+title: 权限最小化与数据分类分级审计
+task_type: review
+domain_cell: corp
+priority: P2
+clearance: L3
+window: corp-window
+version: 1
+checkpoint: step-level(per_system)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - corp
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    iam_scope:
+      type: string
+    cmdb_ref:
+      type: string
+    dlp_labels_ref:
+      type: string
+    systems:
+      type: array
+      items:
+        type: string
+    auto_revoke:
+      type: boolean
+      default: false
+  required:
+  - project_space
+  - domain_cell
+  - iam_scope
+  - cmdb_ref
+  - dlp_labels_ref
+  - systems
+  additionalProperties: true
+context_refs:
+- mcp:iam#get_policies
+- mcp:cmdb#get_assets
+- mcp:dlp#get_labels
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - policies
+  - assets
+  - labels
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - permission-audit.xlsx
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: permission_audit
+  fan_out: systems
+  inputs:
+    policies: s1.policies
+    assets: s1.assets
+    labels: s1.labels
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - audit-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - permission-audit.xlsx
+    prompt: 过度授权/长期未用/离职未回收；无标签机密目录标未分类高风险；回收仅生成工单草稿
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - permission-audit.xlsx
+    - audit-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

@@ -1,0 +1,157 @@
+id: US-348
+title: 关务单据预检与归类建议
+task_type: review
+domain_cell: mfg
+priority: P1
+clearance: L3
+window: mfg-lowpeak
+version: 1
+checkpoint: step-level(per_ticket)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - mfg
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    declaration_pack_uri:
+      type: string
+      format: uri
+    order_ref:
+      type: string
+    tms_ref:
+      type: string
+    destination_countries:
+      type: array
+      items:
+        type: string
+    export_control_check:
+      type: boolean
+      default: true
+  required:
+  - project_space
+  - domain_cell
+  - declaration_pack_uri
+  - order_ref
+  - tms_ref
+  - destination_countries
+  additionalProperties: true
+context_refs:
+- snapshot:${declaration_pack_uri}
+- mcp:customs#get_declaration
+- mcp:erp#get_orders
+- mcp:tms#get_shipment
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - declarations
+  - orders
+  - shipments
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - customs-precheck.md
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: customs_precheck
+  fan_out: declaration_pack
+  inputs:
+    declarations: s1.declarations
+    orders: s1.orders
+    shipments: s1.shipments
+    countries: ${destination_countries}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - customs-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - customs-precheck.md
+    prompt: 缺失字段/金额不一致/归类疑点；涉出口管制转 EC 并提示需许可证判定；原产地证缺失列时限
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - customs-precheck.md
+    - customs-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

@@ -1,0 +1,31 @@
+{{ if .Values.apiserver.enabled }}
+{{ include "tidal.service" (dict "root" $ "name" "tidal-apiserver" "svc" .Values.apiserver "port" 8000) }}
+{{ end }}
+{{ if .Values.scheduler.enabled }}
+---
+{{ include "tidal.service" (dict "root" $ "name" "tidal-scheduler" "svc" .Values.scheduler "port" 8001) }}
+{{ end }}
+{{ if .Values.runner.enabled }}
+---
+{{ include "tidal.service" (dict "root" $ "name" "tidal-runner" "svc" .Values.runner "port" 8002) }}
+{{ end }}
+{{ if .Values.watchdog.enabled }}
+---
+{{ include "tidal.service" (dict "root" $ "name" "tidal-watchdog" "svc" .Values.watchdog "port" 8003) }}
+{{ end }}
+{{ if .Values.modelGateway.enabled }}
+---
+{{ include "tidal.service" (dict "root" $ "name" "tidal-model-gateway" "svc" .Values.modelGateway "port" 8004) }}
+{{ end }}
+{{ if .Values.mcpGateway.enabled }}
+---
+{{ include "tidal.service" (dict "root" $ "name" "tidal-mcp-gateway" "svc" .Values.mcpGateway "port" 8005) }}
+{{ end }}
+{{ if .Values.console.enabled }}
+---
+{{ include "tidal.service" (dict "root" $ "name" "tidal-console" "svc" .Values.console "port" 80) }}
+{{ end }}
+{{ if .Values.distributor.enabled }}
+---
+{{ include "tidal.service" (dict "root" $ "name" "tidal-distributor" "svc" .Values.distributor "port" 8006) }}
+{{ end }}

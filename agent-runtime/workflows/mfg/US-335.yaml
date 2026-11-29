@@ -1,0 +1,168 @@
+id: US-335
+title: 报价归一化与比价矩阵
+task_type: data
+domain_cell: mfg
+priority: P0
+clearance: L3
+window: mfg-lowpeak
+version: 1
+checkpoint: step-level(per_category)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - mfg
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    quote_pack_uri:
+      type: string
+      format: uri
+    item_master_ref:
+      type: string
+    currency_base:
+      type: string
+      enum:
+      - CNY
+      - USD
+      - EUR
+      default: CNY
+    tax_basis:
+      type: string
+      enum:
+      - tax_included
+      - tax_excluded
+      default: tax_included
+    anomaly_threshold:
+      type: number
+      default: 0.3
+    cross_category_visible:
+      type: boolean
+      default: false
+  required:
+  - project_space
+  - domain_cell
+  - quote_pack_uri
+  - item_master_ref
+  additionalProperties: true
+context_refs:
+- snapshot:${quote_pack_uri}
+- mcp:srm#get_quotes
+- mcp:erp#get_item_master
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - quotes
+  - items
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - quote-matrix.xlsx
+  - anomalies.json
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: quote_normalize_compare
+  fan_out: items
+  inputs:
+    quotes: s1.quotes
+    items: s1.items
+    currency: ${currency_base}
+    tax: ${tax_basis}
+    anomaly: ${anomaly_threshold}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - quote-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - anomalies.json
+    prompt: 显著低价标需成本复核而非推荐；无授权品类仅显示存在报价
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - quote-matrix.xlsx
+    - anomalies.json
+    - quote-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - task.preempted
+  channels:
+  - im
+  - inapp

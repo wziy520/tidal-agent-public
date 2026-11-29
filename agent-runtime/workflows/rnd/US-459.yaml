@@ -1,0 +1,96 @@
+id: US-459
+title: 代码仓库权限最小化审计
+task_type: review
+priority: P0
+params_schema:
+  repositories:
+    type: list[RepoRef]
+    min: 1
+    max: 2000
+  employee_snapshot_ref:
+    type: mcp_ref
+  check:
+    type: list[enum]
+    default:
+    - over_grant
+    - departed
+    - cross_project
+    - public_l2
+context_refs:
+- mcp://M-14/iam/users?snapshot=${employee_snapshot_ref}&ro=true
+- mcp://M-01/git/permissions?repos=${repositories}&meta_only=true
+- mcp://M-03/artifacts/permissions?repos=${repositories}
+- mcp://M-06/cmdb/repos?ids=${repositories}
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - iam_rows
+  - repo_permissions
+  retry: 2
+  ckpt: false
+  in:
+    repositories: ${repositories}
+    employee_snapshot_ref: ${employee_snapshot_ref}
+- id: s2
+  type: repo_permission_audit
+  uses: domain.repo_permission_audit
+  out:
+  - permission_findings_jsonl
+  retry: 1
+  ckpt: per system shard
+  needs:
+  - s1
+  in:
+    iam_rows: ${iam_rows}
+    repo_permissions: ${repo_permissions}
+    check: ${check}
+- id: s3
+  type: code_run
+  uses: domain.permission_summary
+  needs:
+  - s2
+  out:
+  - risk_report_md
+  - remediation_json
+  retry: 1
+  ckpt: true
+  in:
+    permission_findings_jsonl: ${permission_findings_jsonl}
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    risk_report_md: ${risk_report_md}
+    remediation_json: ${remediation_json}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - gate.blocked
+  channels:
+  - im
+  - inapp
+clearance: L2
+domains:
+- support
+checkpoint: 按系统分片检查点；只读权限元数据，不含仓库代码内容

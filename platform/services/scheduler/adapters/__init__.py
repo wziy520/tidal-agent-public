@@ -1,0 +1,1 @@
+"""Scheduler storage adapters (memory for tests, PG/Redis for runtime)."""

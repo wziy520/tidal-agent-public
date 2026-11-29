@@ -1,0 +1,168 @@
+id: US-361
+title: 技术出口判定与海外工厂数据合规
+task_type: review
+domain_cell: corp
+priority: P2
+clearance: L4
+window: corp-window
+version: 1
+checkpoint: step-level(per_country_position)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - corp
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    overseas_positions:
+      type: array
+      items:
+        type: string
+    system_permissions_ref:
+      type: string
+    data_types:
+      type: array
+      items:
+        type: string
+    countries:
+      type: array
+      items:
+        type: string
+    deem_export_rule_ref:
+      type: string
+  required:
+  - project_space
+  - domain_cell
+  - overseas_positions
+  - system_permissions_ref
+  - data_types
+  - countries
+  - deem_export_rule_ref
+  additionalProperties: false
+context_refs:
+- mcp:iam#get_permissions
+- mcp:hr#get_employee_anonymized
+- mcp:plm#get_document
+- mcp:ec#classify
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - positions
+  - permissions
+  - ec_policy
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+    isolated_tenant: true
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - deemed-export.md
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: export_control_review
+  fan_out: countries
+  inputs:
+    mode: deemed
+    positions: s1.positions
+    permissions: s1.permissions
+    data_types: ${data_types}
+    rule: ${deem_export_rule_ref}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - deemed-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - deemed-export.md
+    prompt: 可访问/需许可/禁止三态及依据；视同出口要求许可或本地化；脱敏可反推不放行
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - deemed-export.md
+    - deemed-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs:
+  - approval_record
+  checkpoint: true
+  retry: 2
+  type: approval_gate
+  inputs:
+    policy: four_eyes
+    approvers:
+    - role:domain-owner
+    - role:security-officer
+    action: US-361-release
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+  - email

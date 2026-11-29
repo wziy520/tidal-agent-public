@@ -1,0 +1,165 @@
+id: US-366
+title: 竞品对标与配置组合分析
+task_type: review
+domain_cell: corp
+priority: P0
+clearance: L2
+window: corp-window
+version: 1
+checkpoint: step-level(per_competitor)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - corp
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    competitor_materials_uri:
+      type: string
+      format: uri
+    internal_config_ref:
+      type: string
+    dimensions:
+      type: array
+      items:
+        type: string
+        enum:
+        - power
+        - range
+        - adas
+        - cockpit
+        - price
+    cost_impact:
+      type: boolean
+      default: true
+    source_confidence_required:
+      type: boolean
+      default: true
+  required:
+  - project_space
+  - domain_cell
+  - competitor_materials_uri
+  - internal_config_ref
+  - dimensions
+  additionalProperties: true
+context_refs:
+- snapshot:${competitor_materials_uri}
+- mcp:market#query
+- mcp:plm#get_config
+- mcp:bi#get_metric
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - competitors
+  - internal
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - benchmark.xlsx
+  - config-options.json
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: benchmark_matrix
+  inputs:
+    profile: product
+    competitors: s1.competitors
+    internal: s1.internal
+    dimensions: ${dimensions}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - benchmark-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - benchmark.xlsx
+    - config-options.json
+    prompt: 五维矩阵；来源不可靠标置信度不纳入主结论；配置涉成本附区间需财务 BP 复核
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - benchmark.xlsx
+    - benchmark-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+- kind: file_sync
+  path_prefix: u/US-366
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

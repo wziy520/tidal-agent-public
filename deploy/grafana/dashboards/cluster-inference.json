@@ -1,0 +1,64 @@
+{
+  "uid": "tidal-cluster-inference",
+  "title": "TidalAgent / 01 集群推理",
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "time": {"from": "now-6h", "to": "now"},
+  "tags": ["tidal", "inference"],
+  "templating": {
+    "list": [
+      {"name": "cluster", "type": "query", "query": "label_values(up, cluster)", "datasource": {"type": "prometheus", "uid": "tidal-prometheus"}},
+      {"name": "tenant", "type": "query", "query": "label_values(tidal_tenant_quota_limit, tenant)", "datasource": {"type": "prometheus", "uid": "tidal-prometheus"}},
+      {"name": "model", "type": "query", "query": "label_values(vllm:gpu_cache_usage_perc, model_name)", "datasource": {"type": "prometheus", "uid": "tidal-prometheus"}},
+      {"name": "window", "type": "custom", "options": [{"text": "current", "value": "current"}, {"text": "last-night", "value": "last-night"}, {"text": "7d", "value": "7d"}]}
+    ]
+  },
+  "panels": [
+    {"id": 1, "title": "TTFT p50/p95/p99", "type": "timeseries", "datasource": {"type": "prometheus", "uid": "tidal-prometheus"}, "targets": [
+      {"refId": "A", "expr": "histogram_quantile(0.50, sum by (le, model_name) (rate(vllm:time_to_first_token_seconds_bucket[5m])))", "legendFormat": "p50 {{model_name}}"},
+      {"refId": "B", "expr": "histogram_quantile(0.95, sum by (le, model_name) (rate(vllm:time_to_first_token_seconds_bucket[5m])))", "legendFormat": "p95 {{model_name}}"},
+      {"refId": "C", "expr": "histogram_quantile(0.99, sum by (le, model_name) (rate(vllm:time_to_first_token_seconds_bucket[5m])))", "legendFormat": "p99 {{model_name}}"}
+    ]},
+    {"id": 2, "title": "TPOT p99", "type": "timeseries", "datasource": {"type": "prometheus", "uid": "tidal-prometheus"}, "targets": [
+      {"refId": "A", "expr": "histogram_quantile(0.99, sum by (le, model_name) (rate(vllm:inter_token_latency_seconds_bucket[5m])))", "legendFormat": "{{model_name}}"}
+    ]},
+    {"id": 3, "title": "请求成功率 / 5xx", "type": "stat", "datasource": {"type": "prometheus", "uid": "tidal-prometheus"}, "targets": [
+      {"refId": "A", "expr": "sum(rate(tidal_llm_requests_total{code!~\"5..\"}[5m])) / clamp_min(sum(rate(tidal_llm_requests_total[5m])), 1)", "legendFormat": "success"},
+      {"refId": "B", "expr": "sum(rate(tidal_llm_requests_total{code=~\"5..\"}[5m])) / clamp_min(sum(rate(tidal_llm_requests_total[5m])), 1)", "legendFormat": "5xx"}
+    ]},
+    {"id": 4, "title": "QPS by model", "type": "timeseries", "datasource": {"type": "prometheus", "uid": "tidal-prometheus"}, "targets": [
+      {"refId": "A", "expr": "sum by (model) (rate(tidal_llm_requests_total[1m]))", "legendFormat": "{{model}}"}
+    ]},
+    {"id": 5, "title": "推理队列深度", "type": "timeseries", "datasource": {"type": "prometheus", "uid": "tidal-prometheus"}, "targets": [
+      {"refId": "A", "expr": "sum by (model_name) (vllm:num_requests_waiting)", "legendFormat": "{{model_name}}"}
+    ]},
+    {"id": 6, "title": "KV cache 使用率", "type": "timeseries", "datasource": {"type": "prometheus", "uid": "tidal-prometheus"}, "targets": [
+      {"refId": "A", "expr": "max by (model_name) (vllm:gpu_cache_usage_perc)", "legendFormat": "{{model_name}}"}
+    ]},
+    {"id": 7, "title": "抢占速率", "type": "timeseries", "datasource": {"type": "prometheus", "uid": "tidal-prometheus"}, "targets": [
+      {"refId": "A", "expr": "sum by (model_name) (rate(vllm:num_preemptions_total[5m]))", "legendFormat": "{{model_name}}"}
+    ]},
+    {"id": 8, "title": "Tensor Core 活跃度", "type": "timeseries", "datasource": {"type": "prometheus", "uid": "tidal-prometheus"}, "targets": [
+      {"refId": "A", "expr": "avg by (node) (DCGM_FI_PROF_TENSOR_UTIL_RATIO{gpu_pool=\"inference\"})", "legendFormat": "{{node}}"}
+    ]},
+    {"id": 9, "title": "显存占用率", "type": "timeseries", "datasource": {"type": "prometheus", "uid": "tidal-prometheus"}, "targets": [
+      {"refId": "A", "expr": "avg by (node) (1 - DCGM_FI_DEV_FB_FREE_BYTES / DCGM_FI_DEV_FB_CAPACITY_BYTES)", "legendFormat": "{{node}}"}
+    ]},
+    {"id": 10, "title": "功耗/降频", "type": "timeseries", "datasource": {"type": "prometheus", "uid": "tidal-prometheus"}, "targets": [
+      {"refId": "A", "expr": "avg by (node) (DCGM_FI_DEV_BOARD_POWER_WATTS) / 700", "legendFormat": "power {{node}}"},
+      {"refId": "B", "expr": "sum by (node) (rate(DCGM_FI_DEV_GPU_THERMAL_THROTTLE_SECONDS_TOTAL[5m]))", "legendFormat": "throttle {{node}}"}
+    ]},
+    {"id": 11, "title": "XID/ECC/NVLink 误码", "type": "timeseries", "datasource": {"type": "prometheus", "uid": "tidal-prometheus"}, "targets": [
+      {"refId": "A", "expr": "DCGM_FI_DEV_XID_ERROR != 0", "legendFormat": "xid {{node}}"},
+      {"refId": "B", "expr": "increase(DCGM_FI_DEV_ECC_DBE_VOL_TOTAL[10m]) > 0", "legendFormat": "ecc {{node}}"},
+      {"refId": "C", "expr": "sum by (node, gpu) (rate(DCGM_FI_DEV_NVLINK_CRC_FLIT_ERROR_TOTAL[5m])) > 0.1", "legendFormat": "nvlink {{node}}/{{gpu}}"}
+    ]},
+    {"id": 12, "title": "节点 CPU/内存 PSI", "type": "timeseries", "datasource": {"type": "prometheus", "uid": "tidal-prometheus"}, "targets": [
+      {"refId": "A", "expr": "rate(node_pressure_cpu_waiting_seconds_total[1m])", "legendFormat": "cpu {{node}}"},
+      {"refId": "B", "expr": "rate(node_pressure_memory_waiting_seconds_total[1m])", "legendFormat": "memory {{node}}"}
+    ]},
+    {"id": 13, "title": "控制面副本就绪", "type": "timeseries", "datasource": {"type": "prometheus", "uid": "tidal-prometheus"}, "targets": [
+      {"refId": "A", "expr": "kube_deployment_status_replicas_ready{namespace=\"tidal-system\"} / clamp_min(kube_deployment_spec_replicas{namespace=\"tidal-system\"}, 1)", "legendFormat": "{{deployment}}"}
+    ]}
+  ]
+}

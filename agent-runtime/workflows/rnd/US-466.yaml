@@ -1,0 +1,98 @@
+id: US-466
+title: 代码资产复用登记与台账
+task_type: data
+priority: P2
+params_schema:
+  repositories:
+    type: list[RepoRef]
+    min: 1
+    max: 2000
+  artifact_projects:
+    type: list[str]
+    max: 500
+  orphan_months:
+    type: int
+    default: 12
+  include_ownership:
+    type: bool
+    default: true
+context_refs:
+- mcp://M-01/git/org/repos?ids=${repositories}&meta_only=true
+- mcp://M-03/artifacts/projects?ids=${artifact_projects}&meta_only=true
+- mcp://M-04/plm/component-ownership?ro=true
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - repo_metadata
+  - artifact_metadata
+  - ownership
+  retry: 2
+  ckpt: false
+  in:
+    repositories: ${repositories}
+    artifact_projects: ${artifact_projects}
+- id: s2
+  type: repo_asset_ledger
+  uses: domain.repo_asset_ledger
+  out:
+  - asset_graph_json
+  - orphan_candidates
+  retry: 1
+  ckpt: per org shard
+  needs:
+  - s1
+  in:
+    repo_metadata: ${repo_metadata}
+    artifact_metadata: ${artifact_metadata}
+    ownership: ${ownership}
+    orphan_months: ${orphan_months}
+- id: s3
+  type: code_run
+  uses: domain.ledger_summary
+  needs:
+  - s2
+  out:
+  - ledger_report_md
+  - reuse_graph_json
+  retry: 1
+  ckpt: true
+  in:
+    asset_graph_json: ${asset_graph_json}
+    orphan_candidates: ${orphan_candidates}
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    ledger_report_md: ${ledger_report_md}
+    reuse_graph_json: ${reuse_graph_json}
+    orphan_candidates: ${orphan_candidates}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L2
+domains:
+- support
+checkpoint: 按组织分片检查点；只读元数据；12 个月无提交且无依赖列「疑似孤儿仓」

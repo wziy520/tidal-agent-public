@@ -1,0 +1,169 @@
+id: US-308
+title: DMU 干涉与轻量化案例检索
+task_type: review
+domain_cell: rnd
+priority: P1
+clearance: L3
+window: rnd-default
+version: 1
+checkpoint: step-level(per_assembly)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - rnd
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    assembly_id:
+      type: string
+    dmu_report_uri:
+      type: string
+      format: uri
+    knowledge_scope:
+      type: string
+    top_n:
+      type: integer
+      maximum: 50
+      default: 20
+    restrict_cross_bu:
+      type: boolean
+      default: true
+  required:
+  - project_space
+  - domain_cell
+  - assembly_id
+  - dmu_report_uri
+  - knowledge_scope
+  additionalProperties: true
+context_refs:
+- snapshot:${dmu_report_uri}
+- mcp:plm#get_assembly
+- mcp:knowledgebase#search
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - dmu
+  - attrs
+  - cases
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - interference-summary.md
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: dmu_interference_summary
+  inputs:
+    dmu: s1.dmu
+    top_n: ${top_n}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - case-reuse.xlsx
+  checkpoint: false
+  retry: 2
+  type: domain
+  uses: benchmark_matrix
+  inputs:
+    profile: lightweight_case
+    cases: s1.cases
+    scope: ${knowledge_scope}
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - report.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - interference-summary.md
+    - case-reuse.xlsx
+    prompt: 受限案例只显示数量不泄露内容
+- id: s5
+  depends_on:
+  - s4
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - interference-summary.md
+    - case-reuse.xlsx
+    - report.md
+- id: s6
+  depends_on:
+  - s5
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+- kind: file_sync
+  path_prefix: u/US-308
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

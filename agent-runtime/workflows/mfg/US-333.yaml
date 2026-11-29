@@ -1,0 +1,178 @@
+id: US-333
+title: 多工厂多情景排产建议
+task_type: data
+domain_cell: mfg
+priority: P0
+clearance: L2
+window: mfg-lowpeak
+version: 1
+checkpoint: step-level(per_factory)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - mfg
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    orders_uri:
+      type: string
+      format: uri
+    capacity_uri:
+      type: string
+      format: uri
+    material_uri:
+      type: string
+      format: uri
+    horizon_days:
+      type: integer
+      minimum: 7
+      maximum: 90
+      default: 30
+    scenario_set:
+      type: array
+      items:
+        type: string
+        enum:
+        - delivery_first
+        - cost_first
+        - balanced
+      default:
+      - delivery_first
+      - cost_first
+      - balanced
+    cross_bu_visible:
+      type: boolean
+      default: false
+  required:
+  - project_space
+  - domain_cell
+  - orders_uri
+  - capacity_uri
+  - material_uri
+  additionalProperties: true
+context_refs:
+- snapshot:${orders_uri}
+- snapshot:${capacity_uri}
+- snapshot:${material_uri}
+- mcp:erp#get_orders
+- mcp:mes#get_capacity
+- mcp:scm#get_material_readiness
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - orders
+  - capacity
+  - materials
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - plan-scenarios.xlsx
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: production_planning
+  fan_out: scenario_set
+  inputs:
+    mode: scenario
+    orders: s1.orders
+    capacity: s1.capacity
+    materials: s1.materials
+    horizon: ${horizon_days}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - plan-compare.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - plan-scenarios.xlsx
+    prompt: 扣除维护窗产能；缺料标物料假设不完整给风险区间；跨部仅聚合
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - plan-scenarios.xlsx
+    - plan-compare.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+- kind: file_sync
+  path_prefix: u/US-333
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - task.preempted
+  channels:
+  - im
+  - inapp

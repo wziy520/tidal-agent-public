@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "tidal": {
+      "type": "http",
+      "url": "http://localhost:8000/mcp/tidal",
+      "headers": {
+        "Authorization": "Bearer pat_your-uid_your-personal-access-token"
+      }
+    }
+  }
+}

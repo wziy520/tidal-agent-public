@@ -1,0 +1,12 @@
+{{- if .Values.runner.enabled }}
+{{- /*
+  D5: Harbor pull-through.  RunnerSettings reads the ``TIDAL_RUNNER_`` prefix,
+  so the platform-wide registry/pull-secret values must be projected into the
+  runner's own env; the tenant Job renderer passes them to imagePullSecrets.
+*/}}
+{{- $extraEnv := list
+  (dict "name" "TIDAL_RUNNER_HARBOR_REGISTRY" "value" .Values.global.harborRegistry)
+  (dict "name" "TIDAL_RUNNER_IMAGE_PULL_SECRETS" "value" (join "," .Values.global.imagePullSecrets))
+}}
+{{- include "tidal.deployment" (dict "root" $ "name" "tidal-runner" "svc" .Values.runner "image" .Values.images.runner "port" 8002 "command" (list "python" "-m" "services.runner.main") "extraEnv" $extraEnv) }}
+{{- end }}

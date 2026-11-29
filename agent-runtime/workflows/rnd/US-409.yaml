@@ -1,0 +1,89 @@
+id: US-409
+title: 量化剪枝评估报告
+task_type: code_eval
+priority: P1
+params_schema:
+  baseline_ref:
+    type: WeightRef
+  schemes:
+    type: list[QuantScheme]
+    min: 1
+    max: 32
+  target_npu:
+    type: str
+  acc_drop_limit:
+    type: float
+    default: 3.0
+context_refs:
+- mcp://M-07/model-registry/checkpoints/${baseline_ref}?meta_only=true
+- mcp://M-05/hil/benches?target=${target_npu}
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - weight_meta
+  retry: 2
+  ckpt: false
+  in:
+    baseline_ref: ${baseline_ref}
+- id: s2
+  type: quant_prune_eval
+  uses: domain.quant_prune_eval
+  out:
+  - scheme_results_jsonl
+  retry: 1
+  ckpt: per scheme
+  needs:
+  - s1
+  in:
+    weight_meta: ${weight_meta}
+    schemes: ${schemes}
+    target_npu: ${target_npu}
+- id: s3
+  type: code_run
+  uses: domain.pareto_frontier
+  needs:
+  - s2
+  out:
+  - pareto_json
+  - reject_json
+  retry: 1
+  ckpt: true
+  in:
+    scheme_results_jsonl: ${scheme_results_jsonl}
+    acc_drop_limit: ${acc_drop_limit}
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    pareto_json: ${pareto_json}
+    reject_json: ${reject_json}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L3
+domains:
+- algorithm
+checkpoint: 按方案检查点；HIL 结果与权重哈希一一可追溯

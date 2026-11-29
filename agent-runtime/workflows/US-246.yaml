@@ -1,0 +1,98 @@
+id: US-246
+title: 周期经营报表自动生成与异常标注
+task_type: data
+domain_cell: periodic
+priority: P1
+clearance: L2
+window: periodic-window
+version: 2
+checkpoint: step-level(per_run)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+    domain_cell:
+      type: string
+    rules:
+      type: array
+      items:
+        type: string
+    doc_kind:
+      type: string
+    scope:
+      type: string
+    anomaly_threshold_pct:
+      type: number
+  additionalProperties: true
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - current-period-kpis.json
+  checkpoint: true
+  retry: 2
+  type: data_query
+  inputs:
+    sql: SELECT metric, value, unit, period FROM bi.operating_kpis WHERE period = date_trunc('month', current_date) ORDER BY metric
+    max_rows: 2000
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - previous-period-kpis.json
+  checkpoint: true
+  retry: 2
+  type: data_query
+  inputs:
+    sql: SELECT metric, value, unit, period FROM bi.operating_kpis WHERE period = date_trunc('month', current_date) - interval '1 month' ORDER BY metric
+    max_rows: 2000
+- id: s3
+  depends_on:
+  - s1
+  - s2
+  outputs:
+  - operating-report.json
+  - anomaly-notes.json
+  - operating-report.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    prompt: 用 ${s1.row_count} 条本期指标与 ${s2.row_count} 条上期指标生成周期经营报表，计算环比变化率，按阈值标注异常指标并写出可能原因与建议关注项，禁止编造未提供的数据。
+    artifacts:
+    - current-period-kpis.json
+    - previous-period-kpis.json
+    temperature: 0.0
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - operating-report.json
+    - anomaly-notes.json
+    - operating-report.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+- kind: file_sync
+  path_prefix: periodic/US-246
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

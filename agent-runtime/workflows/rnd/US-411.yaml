@@ -1,0 +1,94 @@
+id: US-411
+title: 跨产品线算法模块复用隔离审计
+task_type: review
+priority: P1
+params_schema:
+  repos:
+    type: list[RepoRef]
+    min: 1
+    max: 400
+  component_registry:
+    type: mcp_ref
+  scan_rules:
+    type: list[str]
+    default:
+    - unregistered_reuse
+    - cross_domain_ref
+    - classified_nonfrozen
+context_refs:
+- mcp://M-01/git/org/repos?ids=${repos}&ro=true
+- mcp://M-03/artifacts/component-registry?snapshot=${component_registry}
+- mcp://M-04/plm/component-ownership
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - repo_manifests
+  - registry_rows
+  retry: 2
+  ckpt: false
+  in:
+    repos: ${repos}
+    component_registry: ${component_registry}
+- id: s2
+  type: reuse_isolation_scan
+  uses: domain.reuse_isolation_scan
+  out:
+  - findings_jsonl
+  retry: 1
+  ckpt: per repo
+  needs:
+  - s1
+  in:
+    repo_manifests: ${repo_manifests}
+    registry_rows: ${registry_rows}
+    scan_rules: ${scan_rules}
+- id: s3
+  type: llm_infer
+  uses: common.llm_infer
+  needs:
+  - s2
+  out:
+  - audit_report_md
+  retry: 2
+  ckpt: true
+  in:
+    findings_jsonl: ${findings_jsonl}
+    prompt: 基于上游输入生成 audit_report_md；仅引用给定材料，禁止臆造数据。
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    findings_jsonl: ${findings_jsonl}
+    audit_report_md: ${audit_report_md}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - gate.blocked
+  channels:
+  - im
+  - inapp
+clearance: L2
+domains:
+- algorithm
+checkpoint: 按仓库检查点；已登记且合规的复用只计数不列问题

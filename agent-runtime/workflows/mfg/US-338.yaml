@@ -1,0 +1,161 @@
+id: US-338
+title: 8D 报告草稿与相似案例复用
+task_type: doc
+domain_cell: mfg
+priority: P1
+clearance: L3
+window: mfg-lowpeak
+version: 1
+checkpoint: step-level(per_complaint)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - mfg
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    complaint_id:
+      type: string
+    batch_trace_ref:
+      type: string
+    historical_8d_scope:
+      type: string
+      enum:
+      - project
+      - bu
+      default: bu
+    d_stage_limit:
+      type: integer
+      minimum: 1
+      maximum: 8
+      default: 4
+    close_complaint:
+      type: boolean
+      default: false
+  required:
+  - project_space
+  - domain_cell
+  - complaint_id
+  - batch_trace_ref
+  additionalProperties: true
+context_refs:
+- mcp:qms#get_8d
+- mcp:mes#query_trace
+- mcp:srm#get_supplier
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - complaint
+  - trace
+  - history
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+    scope: ${historical_8d_scope}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - 8d-draft.md
+  - similar-cases.xlsx
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: eight_d_draft
+  inputs:
+    complaint: s1.complaint
+    trace: s1.trace
+    history: s1.history
+    stage_limit: ${d_stage_limit}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - 8d-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - 8d-draft.md
+    prompt: D1–D4 含围堵措施候选与证据链接；根因涉供应商标 SQE 联合评审，不判责
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - 8d-draft.md
+    - similar-cases.xlsx
+    - 8d-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - im
+  - inapp

@@ -1,0 +1,175 @@
+id: US-329
+title: 实验数据清洗与配方对比
+task_type: data
+domain_cell: rnd
+priority: P0
+clearance: L4
+window: rnd-default
+version: 1
+checkpoint: step-level(per_batch)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - rnd
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    lims_export_uri:
+      type: string
+      format: uri
+    formula_scope:
+      type: array
+      items:
+        type: string
+      minItems: 1
+      maxItems: 50
+    metrics:
+      type: array
+      items:
+        type: string
+        enum:
+        - capacity
+        - resistance
+        - cycle
+        - rate
+      default:
+      - capacity
+      - resistance
+      - cycle
+      - rate
+    batch_filter:
+      type: string
+    no_interpolation:
+      type: boolean
+      default: true
+  required:
+  - project_space
+  - domain_cell
+  - lims_export_uri
+  - formula_scope
+  additionalProperties: false
+context_refs:
+- snapshot:${lims_export_uri}
+- mcp:lims#get_experiments
+- mcp:plm#get_formula
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - raw
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+    isolated_tenant: true
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - formula-compare.xlsx
+  - quality-flags.json
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: experiment_data_clean
+  fan_out: formula_scope
+  inputs:
+    raw: s1.raw
+    metrics: ${metrics}
+    no_interp: ${no_interpolation}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - compare-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - quality-flags.json
+    summary_only: true
+    prompt: 模型只看统计特征与脱敏标签，不看配方原文
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - formula-compare.xlsx
+    - compare-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs:
+  - approval_record
+  checkpoint: true
+  retry: 2
+  type: approval_gate
+  inputs:
+    policy: dual_control
+    approvers:
+    - role:domain-owner
+    - role:security-officer
+    action: US-329-release
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - task.preempted
+  channels:
+  - inapp
+  - email

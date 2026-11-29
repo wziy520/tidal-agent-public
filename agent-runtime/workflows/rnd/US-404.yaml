@@ -1,0 +1,104 @@
+id: US-404
+title: 仿真场景批量回归
+task_type: code_eval
+priority: P0
+params_schema:
+  repo:
+    type: RepoRef
+  scenario_set:
+    type: ScenarioRef
+  scenarios:
+    type: list[str]
+    min: 1
+    max: 1000
+  gate_success_rate:
+    type: float
+    default: 0.95
+context_refs:
+- mcp://M-01/git/repos/${repo.url}?ref=${repo.ref}&ro=true
+- mcp://M-05/sim/scenario-sets/${scenario_set}?per_bu=true
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - scenario_manifest
+  retry: 2
+  ckpt: false
+  in:
+    scenario_set: ${scenario_set}
+- id: s2
+  type: git_clone
+  uses: common.git_clone
+  out:
+  - workspace
+  retry: 2
+  ckpt: false
+  needs:
+  - s1
+  in:
+    repo: ${repo}
+- id: s3
+  type: planning_sim
+  uses: domain.planning_sim
+  needs:
+  - s1
+  - s2
+  out:
+  - sim_results_jsonl
+  retry: 1
+  ckpt: per scenario shard
+  in:
+    workspace: ${workspace}
+    scenarios: ${scenarios}
+- id: s4
+  type: code_run
+  uses: domain.sim_aggregate
+  needs:
+  - s3
+  out:
+  - summary_json
+  - worst10_json
+  - verdict
+  retry: 1
+  ckpt: true
+  in:
+    sim_results_jsonl: ${sim_results_jsonl}
+    gate_success_rate: ${gate_success_rate}
+- id: s5
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s4
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    summary_json: ${summary_json}
+    worst10_json: ${worst10_json}
+    verdict: ${verdict}
+- id: s6
+  type: notify
+  uses: common.notify
+  needs:
+  - s5
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - gate.blocked
+  channels:
+  - im
+  - inapp
+clearance: L3
+domains:
+- algorithm
+checkpoint: 按场景分片检查点；崩溃场景记 ERROR 且不计入成功率分母；采集数据不离仿真域

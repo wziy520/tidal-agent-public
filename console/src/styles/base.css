@@ -1,0 +1,285 @@
+/* 设计系统基础层：token、排版、焦点、Ant Design 细节收敛。 */
+
+:root {
+  --ta-primary: #0e7490;
+  --ta-primary-strong: #155e75;
+  --ta-primary-soft: #ecfeff;
+  --ta-accent: #22d3ee;
+  --ta-text: #102a33;
+  --ta-text-secondary: #52656d;
+  --ta-text-tertiary: #5f727a;
+  --ta-border: #eaf0f2;
+  --ta-border-strong: #d7e2e6;
+  --ta-surface: #ffffff;
+  --ta-canvas: #f3f7f8;
+  --ta-sunken: #eef3f5;
+  --ta-inverse: #072b33;
+  --ta-inverse-raised: #0b3a46;
+  --ta-success: #1f7a3a;
+  --ta-warning: #9a5b00;
+  --ta-danger: #b42318;
+  --ta-radius: 8px;
+  --ta-radius-lg: 12px;
+  --ta-radius-xl: 16px;
+  --ta-shadow-card: 0 1px 2px rgba(16, 42, 51, 0.04), 0 10px 28px -20px rgba(16, 42, 51, 0.18);
+  --ta-shadow-raised: 0 2px 4px rgba(16, 42, 51, 0.05), 0 18px 40px -24px rgba(16, 42, 51, 0.24);
+  --ta-focus-ring: 0 0 0 3px rgba(14, 116, 144, 0.22);
+  --ta-space-1: 4px;
+  --ta-space-2: 8px;
+  --ta-space-3: 12px;
+  --ta-space-4: 16px;
+  --ta-space-5: 20px;
+  --ta-space-6: 24px;
+  --ta-space-8: 32px;
+  --ta-font-sans: 'Inter', 'SF Pro Text', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
+    system-ui, -apple-system, sans-serif;
+  --ta-font-mono: ui-monospace, 'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, monospace;
+  --ta-motion-fast: 140ms;
+  --ta-motion-base: 180ms;
+  --ta-motion-slow: 260ms;
+  --ta-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  color: var(--ta-text);
+  background: var(--ta-canvas);
+  font-family: var(--ta-font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  color: #ffffff;
+  background: var(--ta-primary);
+}
+
+/* 键盘焦点必须清晰可见（WCAG 2.4.7）。 */
+:focus-visible {
+  outline: 2px solid var(--ta-primary);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 12px;
+  z-index: 1000;
+  padding: 10px 16px;
+  border-radius: var(--ta-radius);
+  color: #ffffff;
+  background: var(--ta-primary-strong);
+  box-shadow: var(--ta-shadow-raised);
+  transform: translateY(-160%);
+  transition: transform var(--ta-motion-base) var(--ta-ease);
+}
+
+.skip-link:focus-visible {
+  transform: translateY(0);
+}
+
+/* 数字列与倒计时使用等宽数字，避免纵向跳动。 */
+.ta-numeric,
+.ant-statistic-content,
+.ant-table-cell .ta-number {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum';
+}
+
+.ta-mono {
+  font-family: var(--ta-font-mono);
+}
+
+.ta-muted {
+  color: var(--ta-text-secondary);
+}
+
+.ta-kicker {
+  margin: 0;
+  color: var(--ta-primary-strong);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.ta-section-title {
+  margin: 0 0 8px;
+  color: var(--ta-text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.ta-surface--inverse {
+  color: var(--ta-text-inverse, #f4fbfc);
+  background: var(--ta-inverse);
+}
+
+/* Ant Design 细节收敛：统一卡片、表格、按钮的边界与节奏。 */
+.ant-card {
+  border-color: var(--ta-border);
+  border-radius: var(--ta-radius-lg);
+  box-shadow: var(--ta-shadow-card);
+  transition:
+    box-shadow var(--ta-motion-base) var(--ta-ease),
+    border-color var(--ta-motion-base) var(--ta-ease);
+}
+
+.ant-card > .ant-card-head {
+  border-bottom-color: var(--ta-border);
+}
+
+.ant-card > .ant-card-head .ant-card-head-title {
+  color: var(--ta-text);
+  font-weight: 600;
+}
+
+.ant-card.ant-card-hoverable:hover {
+  border-color: #cfe0e5;
+  box-shadow: var(--ta-shadow-raised);
+}
+
+.ant-card .ant-card-extra {
+  color: var(--ta-text-secondary);
+}
+
+.ant-table-wrapper .ant-table {
+  border-radius: var(--ta-radius-lg);
+}
+
+.ant-table-wrapper .ant-table-thead > tr > th {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--ta-text-secondary);
+  text-transform: none;
+}
+
+.ant-table-wrapper .ant-table-tbody > tr > td {
+  border-bottom-color: var(--ta-border);
+}
+
+.ant-btn {
+  border-radius: var(--ta-radius);
+  font-weight: 500;
+}
+
+.ant-btn-primary {
+  box-shadow: 0 6px 14px -10px rgba(14, 116, 144, 0.55);
+}
+
+.ant-tag {
+  border-radius: 999px;
+  font-weight: 500;
+}
+
+.ant-tag.ant-tag-borderless {
+  border: 0;
+}
+
+.ant-empty-description {
+  color: var(--ta-text-secondary);
+}
+
+.ant-input,
+.ant-input-affix-wrapper,
+.ant-select-selector,
+.ant-input-number,
+.ant-picker {
+  border-radius: var(--ta-radius);
+}
+
+.ant-modal .ant-modal-content,
+.ant-drawer .ant-drawer-content {
+  border-radius: var(--ta-radius-lg);
+}
+
+.ant-modal .ant-modal-header {
+  margin-bottom: 12px;
+}
+
+.ant-drawer .ant-drawer-header {
+  border-bottom-color: var(--ta-border);
+}
+
+.ant-statistic .ant-statistic-title {
+  color: var(--ta-text-secondary);
+  font-size: 12px;
+}
+
+.ant-statistic .ant-statistic-content {
+  color: var(--ta-text);
+  font-weight: 600;
+}
+
+.ant-pagination .ant-pagination-item-active {
+  border-color: var(--ta-primary);
+}
+
+.ant-alert {
+  border-radius: var(--ta-radius);
+}
+
+/* 页面统一节奏：内容区最大宽度 + 纵向留白。 */
+.page-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ta-space-4);
+  min-width: 0;
+}
+
+.page-section {
+  margin-bottom: var(--ta-space-4);
+}
+
+.table-skeleton {
+  padding: 8px 0;
+}
+
+@media (max-width: 768px) {
+  .ant-card > .ant-card-body {
+    padding: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+/* 触屏最小点击区：44px（WCAG 2.5.5 / Apple HIG）。 */
+@media (pointer: coarse) {
+  .ant-btn:not(.ant-btn-link):not(.ant-btn-text) {
+    min-height: 44px;
+  }
+
+  .review-card__actions .ant-btn {
+    min-height: 44px;
+  }
+
+  .login-account {
+    min-height: 52px;
+  }
+}

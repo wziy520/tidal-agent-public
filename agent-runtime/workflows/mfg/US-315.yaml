@@ -1,0 +1,190 @@
+id: US-315
+title: 标定 MAP 版本差异与报告
+task_type: data
+domain_cell: rnd
+priority: P0
+clearance: L4
+window: rnd-default
+version: 1
+checkpoint: step-level(per_module)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - rnd
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    version_a_uri:
+      type: string
+      format: uri
+    version_b_uri:
+      type: string
+      format: uri
+    a2l_uri:
+      type: string
+      format: uri
+    module_filter:
+      type: array
+      items:
+        type: string
+    safety_thresholds:
+      type: object
+    model_input:
+      type: string
+      enum:
+      - stats_summary_only
+      default: stats_summary_only
+  required:
+  - project_space
+  - domain_cell
+  - version_a_uri
+  - version_b_uri
+  - a2l_uri
+  - safety_thresholds
+  additionalProperties: false
+context_refs:
+- snapshot:${version_a_uri}
+- snapshot:${version_b_uri}
+- snapshot:${a2l_uri}
+- mcp:cal#get_map_metadata
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - workdir
+  - a2l
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+    isolated_node: true
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - raw_diff.bin
+  checkpoint: true
+  retry: 2
+  type: code_run
+  inputs:
+    image: cal-diff-isolated
+    note: 原始 MAP 不落持久盘，仅解析到内存/临时加密卷
+    command:
+    - python
+    - -m
+    - tidal_tools.map_diff
+    timeout_s: 600
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - cal-diff.md
+  - diff.csv
+  - stats.json
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: map_diff_report
+  fan_out: module_filter
+  inputs:
+    diff: s2.raw_diff.bin
+    a2l: s1.a2l
+    thresholds: ${safety_thresholds}
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - cal-diff-narrative.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - stats.json
+    summary_only: true
+    prompt: 只据统计摘要组织报告，禁止接收原始 MAP
+- id: s5
+  depends_on:
+  - s4
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - cal-diff.md
+    - diff.csv
+    - cal-diff-narrative.md
+- id: s6
+  depends_on:
+  - s5
+  outputs:
+  - approval_record
+  checkpoint: true
+  retry: 2
+  type: approval_gate
+  inputs:
+    policy: four_eyes
+    note: 双人审批记录进审计链
+    approvers:
+    - role:domain-owner
+    - role:security-officer
+    action: US-315-release
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - task.preempted
+  channels:
+  - inapp
+  - email

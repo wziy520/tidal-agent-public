@@ -1,0 +1,173 @@
+id: US-301
+title: 夜间多分支 MISRA 检查与补测
+task_type: code_eval
+domain_cell: rnd
+priority: P0
+clearance: L3
+window: rnd-default
+version: 1
+checkpoint: step-level(per_branch)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - rnd
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    branches:
+      type: array
+      items:
+        type: string
+      minItems: 2
+      maxItems: 8
+    rule_sets:
+      type: array
+      items:
+        type: string
+        enum:
+        - misra_c2012
+        - cert_c
+        - corp_coding
+    severity_floor:
+      type: string
+      enum:
+      - blocker
+      - critical
+      - major
+      - minor
+    patch_format:
+      type: string
+      enum:
+      - unified
+      - git
+    toolchain_image:
+      type: string
+  required:
+  - project_space
+  - domain_cell
+  - branches
+  - rule_sets
+  - severity_floor
+  - patch_format
+  - toolchain_image
+  additionalProperties: true
+context_refs:
+- snapshot:s3://${project_space}/input/branches.tar.zst
+- mcp:gitlab#list_repos
+- mcp:ci#get_build
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - workdir
+  checkpoint: false
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - report.json
+  - coverage.json
+  - fix.patch
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: misra_check_patch
+  fan_out: branches
+  inputs:
+    workdir: s1.workdir
+    rules: ${rule_sets}
+    image: ${toolchain_image}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - blockers.md
+  checkpoint: false
+  retry: 2
+  type: llm_infer
+  inputs:
+    summary_only: true
+    prompt: 按 Blocker/Critical/Major 汇总阻断项
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: false
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - report.json
+    - coverage.json
+    - fix.patch
+    - blockers.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: false
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - task.preempted
+  channels:
+  - im
+  - inapp

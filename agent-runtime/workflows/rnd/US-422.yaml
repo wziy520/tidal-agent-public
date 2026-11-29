@@ -1,0 +1,115 @@
+id: US-422
+title: MISRA/编码规范批量整改
+task_type: code_dev
+priority: P1
+params_schema:
+  static_report_uri:
+    type: s3_uri
+  source_snapshot_uri:
+    type: s3_uri
+  patch_format:
+    type: enum
+    default: git
+  auto_fix_only:
+    type: bool
+    default: true
+context_refs:
+- mcp://M-01/git/snapshot?uri=${source_snapshot_uri}&ro=true
+- mcp://M-02/ci/build-configs/misra
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - violations
+  - workspace
+  retry: 2
+  ckpt: false
+  in:
+    static_report_uri: ${static_report_uri}
+    source_snapshot_uri: ${source_snapshot_uri}
+- id: s2
+  type: misra_autofix
+  uses: domain.misra_autofix
+  out:
+  - patches_jsonl
+  - manual_list
+  retry: 1
+  ckpt: per file
+  needs:
+  - s1
+  in:
+    violations: ${violations}
+    workspace: ${workspace}
+    auto_fix_only: ${auto_fix_only}
+- id: s3
+  type: code_run
+  uses: common.code_run
+  needs:
+  - s2
+  out:
+  - build_test_report
+  retry: 1
+  ckpt: true
+  in:
+    patches_jsonl: ${patches_jsonl}
+    command:
+    - python
+    - -m
+    - tidal_tools.misra_autofix
+    timeout_s: 600
+- id: s4
+  type: approval_gate
+  uses: common.approval_gate
+  needs:
+  - s3
+  out:
+  - approval_token
+  retry: 0
+  ckpt: false
+  in:
+    patches_jsonl: ${patches_jsonl}
+    build_test_report: ${build_test_report}
+    approvers:
+    - role:domain-owner
+    - role:security-officer
+    action: US-422-release
+    policy: two_party
+- id: s5
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s4
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    patches_jsonl: ${patches_jsonl}
+    build_test_report: ${build_test_report}
+    manual_list: ${manual_list}
+- id: s6
+  type: notify
+  uses: common.notify
+  needs:
+  - s5
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- git_push
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - approval.required
+  channels:
+  - im
+  - inapp
+clearance: L2
+domains:
+- firmware
+checkpoint: 按文件检查点；改变控制流的修改标「需人工评审」并给前后对比

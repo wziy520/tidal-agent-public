@@ -1,0 +1,214 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tidal-apiserver
+  namespace: tidal-system
+  labels: {app.kubernetes.io/name: tidal-apiserver, app.kubernetes.io/part-of: tidal-agent}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app.kubernetes.io/name: tidal-apiserver}}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: tidal-apiserver, app.kubernetes.io/part-of: tidal-agent}
+    spec:
+      serviceAccountName: tidal-apiserver
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: tidal-apiserver
+          image: registry.internal/tidal/tidal-agent/apiserver:0.1.0
+          ports: [{name: http, containerPort: 8000}]
+          envFrom: [{configMapRef: {name: tidal-config}}]
+          env:
+            - {name: TIDAL_DEV_AUTH, value: "false"}
+            - {name: TIDAL_OIDC_ISSUER, value: ""}
+            - {name: TIDAL_SCHEDULER_URL, value: "http://tidal-scheduler:8001"}
+            - {name: TIDAL_PG_DSN, valueFrom: {secretKeyRef: {name: tidal-platform, key: pg-dsn}}}
+            - {name: TIDAL_REDIS_URL, valueFrom: {secretKeyRef: {name: tidal-platform, key: redis-url}}}
+            - {name: TIDAL_S3_ENDPOINT, valueFrom: {secretKeyRef: {name: tidal-platform, key: s3-endpoint}}}
+            - {name: TIDAL_DEV_AUTH_SECRET, valueFrom: {secretKeyRef: {name: tidal-platform, key: dev-auth-secret}}}
+          resources:
+            requests: {cpu: 500m, memory: 1Gi}
+            limits: {cpu: "2", memory: 2Gi}
+          livenessProbe: {httpGet: {path: /healthz, port: http}}
+          readinessProbe: {httpGet: {path: /readyz, port: http}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tidal-scheduler
+  namespace: tidal-system
+  labels: {app.kubernetes.io/name: tidal-scheduler, app.kubernetes.io/part-of: tidal-agent}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app.kubernetes.io/name: tidal-scheduler}}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: tidal-scheduler, app.kubernetes.io/part-of: tidal-agent}
+    spec:
+      serviceAccountName: tidal-scheduler
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: tidal-scheduler
+          image: registry.internal/tidal/tidal-agent/scheduler:0.1.0
+          ports: [{name: http, containerPort: 8001}]
+          envFrom: [{configMapRef: {name: tidal-config}}]
+          env:
+            - {name: TIDAL_KUEUE_ENABLED, value: "true"}
+            - {name: TIDAL_RUNNER_URL, value: "http://tidal-runner:8002"}
+            - {name: TIDAL_PG_DSN, valueFrom: {secretKeyRef: {name: tidal-platform, key: pg-dsn}}}
+            - {name: TIDAL_REDIS_URL, valueFrom: {secretKeyRef: {name: tidal-platform, key: redis-url}}}
+          resources:
+            requests: {cpu: 500m, memory: 512Mi}
+            limits: {cpu: "2", memory: 1Gi}
+          livenessProbe: {httpGet: {path: /healthz, port: http}}
+          readinessProbe: {httpGet: {path: /readyz, port: http}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tidal-runner
+  namespace: tidal-system
+  labels: {app.kubernetes.io/name: tidal-runner, app.kubernetes.io/part-of: tidal-agent}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app.kubernetes.io/name: tidal-runner}}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: tidal-runner, app.kubernetes.io/part-of: tidal-agent}
+    spec:
+      serviceAccountName: tidal-runner
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: tidal-runner
+          image: registry.internal/tidal/tidal-agent/runner:0.1.0
+          ports: [{name: http, containerPort: 8002}]
+          envFrom: [{configMapRef: {name: tidal-config}}]
+          env:
+            - {name: TIDAL_RUNNER_KUEUE_ENABLED, value: "true"}
+            - {name: TIDAL_RUNNER_K8S_IN_CLUSTER, value: "true"}
+            - {name: TIDAL_RUNNER_HARBOR_REGISTRY, value: "registry.internal/tidal"}
+            - {name: TIDAL_RUNNER_IMAGE_PULL_SECRETS, value: "tidal-registry"}
+            - {name: TIDAL_RUNNER_IMAGE, value: "registry.internal/tidal/tidal-agent/agent-runtime@sha256:0000000000000000000000000000000000000000000000000000000000000000"}
+            - {name: TIDAL_PG_DSN, valueFrom: {secretKeyRef: {name: tidal-platform, key: pg-dsn}}}
+            - {name: TIDAL_REDIS_URL, valueFrom: {secretKeyRef: {name: tidal-platform, key: redis-url}}}
+            - {name: TIDAL_S3_ENDPOINT, valueFrom: {secretKeyRef: {name: tidal-platform, key: s3-endpoint}}}
+          resources:
+            requests: {cpu: 500m, memory: 1Gi}
+            limits: {cpu: "2", memory: 2Gi}
+          livenessProbe: {httpGet: {path: /healthz, port: http}}
+          readinessProbe: {httpGet: {path: /readyz, port: http}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tidal-watchdog
+  namespace: tidal-system
+  labels: {app.kubernetes.io/name: tidal-watchdog, app.kubernetes.io/part-of: tidal-agent}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app.kubernetes.io/name: tidal-watchdog}}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: tidal-watchdog, app.kubernetes.io/part-of: tidal-agent}
+    spec:
+      serviceAccountName: tidal-watchdog
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: tidal-watchdog
+          image: registry.internal/tidal/tidal-agent/watchdog:0.1.0
+          ports: [{name: http, containerPort: 8003}]
+          envFrom: [{configMapRef: {name: tidal-config}}]
+          env:
+            - {name: TIDAL_WATCHDOG_SHADOW_MODE, value: "false"}
+            - {name: TIDAL_PROMETHEUS_URL, value: "http://victoriametrics.monitoring:8428"}
+            - {name: TIDAL_PG_DSN, valueFrom: {secretKeyRef: {name: tidal-platform, key: pg-dsn}}}
+            - {name: TIDAL_REDIS_URL, valueFrom: {secretKeyRef: {name: tidal-platform, key: redis-url}}}
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {cpu: "1", memory: 1Gi}
+          livenessProbe: {httpGet: {path: /healthz, port: http}}
+          readinessProbe: {httpGet: {path: /readyz, port: http}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tidal-model-gateway
+  namespace: tidal-system
+  labels: {app.kubernetes.io/name: tidal-model-gateway, app.kubernetes.io/part-of: tidal-agent}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app.kubernetes.io/name: tidal-model-gateway}}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: tidal-model-gateway, app.kubernetes.io/part-of: tidal-agent}
+    spec:
+      serviceAccountName: tidal-model-gateway
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: tidal-model-gateway
+          image: registry.internal/tidal/tidal-agent/model-gateway:0.1.0
+          ports: [{name: http, containerPort: 8004}]
+          envFrom: [{configMapRef: {name: tidal-config}}]
+          env:
+            - {name: TIDAL_MGW_CONFIG_FILE, value: "/etc/tidal/endpoints.yaml"}
+            - {name: TIDAL_MGW_REDIS_URL, valueFrom: {secretKeyRef: {name: tidal-platform, key: redis-url}}}
+            - {name: TIDAL_MGW_DEV_AUTH_SECRET, valueFrom: {secretKeyRef: {name: tidal-platform, key: dev-auth-secret}}}
+          resources:
+            requests: {cpu: "1", memory: 2Gi}
+            limits: {cpu: "4", memory: 4Gi}
+          livenessProbe: {httpGet: {path: /healthz, port: http}}
+          readinessProbe: {httpGet: {path: /readyz, port: http}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tidal-mcp-gateway
+  namespace: tidal-system
+  labels: {app.kubernetes.io/name: tidal-mcp-gateway, app.kubernetes.io/part-of: tidal-agent}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app.kubernetes.io/name: tidal-mcp-gateway}}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: tidal-mcp-gateway, app.kubernetes.io/part-of: tidal-agent}
+    spec:
+      serviceAccountName: tidal-mcp-gateway
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: tidal-mcp-gateway
+          image: registry.internal/tidal/tidal-agent/mcp-gateway:0.1.0
+          ports: [{name: http, containerPort: 8005}]
+          envFrom: [{configMapRef: {name: tidal-config}}]
+          env:
+            - {name: TIDAL_MCP_DEV_AUTH_SECRET, valueFrom: {secretKeyRef: {name: tidal-platform, key: dev-auth-secret}}}
+            - {name: TIDAL_MCP_REDIS_URL, valueFrom: {secretKeyRef: {name: tidal-platform, key: redis-url}}}
+          resources:
+            requests: {cpu: 500m, memory: 1Gi}
+            limits: {cpu: "2", memory: 2Gi}
+          livenessProbe: {httpGet: {path: /healthz, port: http}}
+          readinessProbe: {httpGet: {path: /readyz, port: http}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tidal-console
+  namespace: tidal-system
+  labels: {app.kubernetes.io/name: tidal-console, app.kubernetes.io/part-of: tidal-agent}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app.kubernetes.io/name: tidal-console}}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: tidal-console, app.kubernetes.io/part-of: tidal-agent}
+    spec:
+      serviceAccountName: tidal-console
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: tidal-console
+          image: registry.internal/tidal/tidal-agent/console:0.1.0
+          ports: [{name: http, containerPort: 80}]
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          livenessProbe: {httpGet: {path: /, port: http}}
+          readinessProbe: {httpGet: {path: /, port: http}}

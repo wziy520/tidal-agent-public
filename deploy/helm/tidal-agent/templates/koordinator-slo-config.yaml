@@ -1,0 +1,16 @@
+{{- if and .Values.koordinator.enabled .Values.koordinator.installCRs }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: slo-controller-config
+  namespace: koordinator-system
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" "slo-controller-config") | nindent 4 }}
+data:
+  config.json: |
+    {
+      "nodeSLOSpecConfig": {
+        "cpuSuppressThresholdPercent": {{ .Values.koordinator.cpuSuppressThresholdPercent }}
+      }
+    }
+{{- end }}

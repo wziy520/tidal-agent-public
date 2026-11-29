@@ -1,0 +1,17 @@
+# Control-plane images build from the repository root to bundle the workflow
+# definitions; keep the context small and deterministic.
+.git
+.github
+.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/node_modules
+console/dist
+deploy/helm
+deploy/compose
+plans
+reports
+agent-runtime/tests
+platform/tests
+platform/.venv

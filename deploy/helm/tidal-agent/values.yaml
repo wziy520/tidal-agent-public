@@ -1,0 +1,782 @@
+# TidalAgent platform chart values (single source of defaults).
+# Contract: plans/specs/01a-domain-contract.md §8/§9/§10 and spec 06 §2.2.
+
+global:
+  imageRegistry: registry.internal/tidal
+  # Q-009: Harbor is the platform image registry; imagePullSecrets is shared by
+  # all workloads and injected into tenant Jobs as PodSpec.imagePullSecrets.
+  harborRegistry: registry.internal/tidal
+  imagePullSecrets:
+    - tidal-registry
+  imagePullPolicy: IfNotPresent
+  timezone: Asia/Shanghai
+  environment: prod # dev | staging | prod
+  nodePool: tidal-system
+  # E5 additive control-plane resilience (old values keep rendering unchanged).
+  terminationGracePeriodSeconds: 60
+  preStopSleepSeconds: 5
+  topologySpread:
+    enabled: true
+    hostnameWhenUnsatisfiable: DoNotSchedule
+    zoneWhenUnsatisfiable: ScheduleAnyway
+  startupProbe:
+    enabled: true
+    failureThreshold: 30
+    periodSeconds: 2
+  commonLabels:
+    app.kubernetes.io/part-of: tidal-agent
+    app.kubernetes.io/managed-by: Helm
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  containerSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
+    seccompProfile:
+      type: RuntimeDefault
+
+namespace: tidal-system
+
+# D4 (iteration 5): production key management defaults.  The audit Merkle root
+# is signed by Vault transit; ``requireExternal`` refuses to start with a
+# dev-derived local key.  The state path is only used by the local envelope
+# fallback in developer clusters.
+security:
+  kms:
+    provider: vault
+    requireExternal: true
+    allowDevKey: false
+    keyRef: kms://tidal/audit-merkle
+    statePath: /var/lib/tidal/kms/state.json
+    vault:
+      addr: https://vault.internal:8200
+      mount: transit
+      keyName: tidal-audit-merkle
+      tokenSecretKey: vault-token
+    rotation:
+      enabled: true
+      schedule: "0 3 1 * *"
+      image: hashicorp/vault:1.18
+  # D4: the audit WORM is always PG (hot) + MinIO COMPLIANCE Object Lock
+  # (mirror).  ``worm`` below owns the bucket/retention/init job.
+  auditWorm:
+    lockMode: COMPLIANCE
+
+# D6 (iteration 5): the egress gateway is part of the default topology so the
+# agent runtime has exactly one outbound path.  Airgap A opts out explicitly.
+egressGateway:
+  enabled: true
+  replicas: 2
+  gatewayAddr: tidal-egress-gateway.tidal-system:8443
+  fqdnAllowlist: .corp.internal
+  sniAllowlist: .corp.internal
+  allowedMethods: GET,HEAD,POST,PUT,PATCH,DELETE,CONNECT
+  allowedPorts: "443,8443,9000"
+  allowedPathPrefixes: /v1,/files
+  internetProxyEnabled: false
+  startupCheck: true
+  proxyPort: 8443
+
+# D6 (iteration 5): RPZ/DNS policy is deployed by default, not just described.
+dnsRpz:
+  enabled: true
+  deploy: true
+  replicas: 2
+  upstream: /etc/resolv.conf
+
+# E2 sovereignty profile (Spec 10 §3.2).  Model endpoints must stay inside the
+# in-cluster/internal suffix allowlist; the model gateway self-check runs at
+# startup and refuses external base URLs.
+sovereignty:
+  profile: airgap_b
+  endpointSuffixes: [".corp.internal", ".svc.cluster.local"]
+  dnsNegativeCheck: api.openai.com,huggingface.co,pypi.org
+  auditWormBucket: tidal-audit-worm
+  merkleSigningKeyRef: kms://tidal/audit-merkle
+  pypiIndexUrl: https://pypi.corp.internal/simple
+  npmRegistry: https://npm.corp.internal
+
+# E1 governance (iteration 2 review Top6 #1/#2).  ``enforce`` is the
+# production default; set ``shadow`` for a canary and observe would-deny
+# decisions before blocking.  The namespace pool bounds pooled execution
+# namespaces (30 万 employees must not create 30 万 namespaces).
+policy:
+  mode: enforce # enforce | shadow (canary)
+  namespacePoolMin: 20
+  namespacePoolMax: 5000
+
+# Secret material is NEVER rendered inline by default.  Create the
+# `tidal-platform` Secret out-of-band (ExternalSecret/SealedSecret) before
+# installing; set secrets.create only for disposable dev clusters.
+secrets:
+  existingSecret: tidal-platform
+  create: false
+  data: {}
+
+images:
+  apiserver:
+    repository: tidal-agent/apiserver
+    tag: "0.1.0"
+    digest: ""
+  scheduler:
+    repository: tidal-agent/scheduler
+    tag: "0.1.0"
+    digest: ""
+  runner:
+    repository: tidal-agent/runner
+    tag: "0.1.0"
+    digest: ""
+  watchdog:
+    repository: tidal-agent/watchdog
+    tag: "0.1.0"
+    digest: ""
+  modelGateway:
+    repository: tidal-agent/model-gateway
+    tag: "0.1.0"
+    digest: ""
+  mcpGateway:
+    repository: tidal-agent/mcp-gateway
+    tag: "0.1.0"
+    digest: ""
+  console:
+    repository: tidal-agent/console
+    tag: "0.1.0"
+    digest: ""
+  distributor:
+    repository: tidal-agent/distributor
+    tag: "0.1.0"
+    digest: ""
+  admissionWebhook:
+    repository: tidal-agent/admission-webhook
+    tag: "0.1.0"
+    digest: ""
+
+# Agent runtime image injected into tenant Jobs (must be digest-pinned).
+agentRuntime:
+  image:
+    repository: tidal-agent/agent-runtime
+    tag: "0.1.0"
+    digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+
+nodeSelector:
+  tidal.io/control-plane: "true"
+tolerations: []
+
+apiserver:
+  enabled: true
+  replicas: 2
+  image: {repository: "", tag: "", digest: ""}
+  resources:
+    requests: {cpu: 500m, memory: 1Gi}
+    limits: {cpu: "2", memory: 2Gi}
+  podAntiAffinity: hard
+  probes: {liveness: /healthz, readiness: /readyz}
+  service: {type: ClusterIP, port: 8000}
+  env:
+    - name: TIDAL_PG_DSN
+      valueFrom: {secretKeyRef: {name: tidal-platform, key: pg-dsn}}
+    - name: TIDAL_REDIS_URL
+      valueFrom: {secretKeyRef: {name: tidal-platform, key: redis-url}}
+    - name: TIDAL_S3_ENDPOINT
+      valueFrom: {secretKeyRef: {name: tidal-platform, key: s3-endpoint}}
+    # D4: external KMS credential plus the MinIO Object Lock mirror keys.
+    - name: TIDAL_KMS_VAULT_TOKEN
+      valueFrom: {secretKeyRef: {name: tidal-platform, key: vault-token}}
+    - name: TIDAL_AUDIT_WORM_ACCESS_KEY
+      valueFrom: {secretKeyRef: {name: tidal-platform, key: minio-root-user}}
+    - name: TIDAL_AUDIT_WORM_SECRET_KEY
+      valueFrom: {secretKeyRef: {name: tidal-platform, key: minio-root-password}}
+    - name: TIDAL_DEV_AUTH
+      value: "false"
+    - name: TIDAL_DEV_AUTH_SECRET
+      valueFrom: {secretKeyRef: {name: tidal-platform, key: dev-auth-secret}}
+    - name: TIDAL_OIDC_ISSUER
+      value: ""
+    - name: TIDAL_OAUTH2_ISSUER
+      value: https://idp.internal/oauth2
+    - name: TIDAL_OAUTH2_CLIENT_ID
+      value: tidal-console
+    - name: TIDAL_OAUTH2_INTROSPECTION_URL
+      value: https://idp.internal/oauth2/introspect
+    - name: TIDAL_OAUTH2_USERINFO_URL
+      value: https://idp.internal/oauth2/userinfo
+    - name: TIDAL_HARBOR_REGISTRY
+      value: registry.internal/tidal
+    - name: TIDAL_IMAGE_PULL_SECRETS
+      value: tidal-registry
+    - name: TIDAL_OBJECT_STORE_TENANT_PREFIX
+      value: tenants
+    - name: TIDAL_FILE_STORE_ENDPOINT
+      value: https://files.internal
+    - name: TIDAL_SCHEDULER_URL
+      value: http://tidal-scheduler:8001
+    - name: TIDAL_MODEL_GATEWAY_URL
+      value: http://tidal-model-gateway:8004
+    - name: TIDAL_MCP_GATEWAY_URL
+      value: http://tidal-mcp-gateway:8005
+    # P0 (iteration 7): adoption delivery is performed by the deployed
+    # distributor, authenticated with the shared service token.
+    - name: TIDAL_DISTRIBUTOR_URL
+      value: http://tidal-distributor:8006
+    - name: TIDAL_DISTRIBUTOR_SERVICE_TOKEN
+      valueFrom: {secretKeyRef: {name: tidal-platform, key: distributor-service-token}}
+
+scheduler:
+  enabled: true
+  replicas: 2
+  image: {repository: "", tag: "", digest: ""}
+  resources:
+    requests: {cpu: 500m, memory: 512Mi}
+    limits: {cpu: "2", memory: 1Gi}
+  podAntiAffinity: hard
+  probes: {liveness: /healthz, readiness: /readyz}
+  leaderElection: {enabled: true, leaseName: tidal-scheduler-leader}
+  service: {type: ClusterIP, port: 8001}
+  env:
+    - name: TIDAL_PG_DSN
+      valueFrom: {secretKeyRef: {name: tidal-platform, key: pg-dsn}}
+    - name: TIDAL_REDIS_URL
+      valueFrom: {secretKeyRef: {name: tidal-platform, key: redis-url}}
+    - name: TIDAL_SCHEDULE_INTERVAL_S
+      value: "5"
+    - name: TIDAL_BATCH_MAX
+      value: "500"
+    - name: TIDAL_THETA_START
+      value: "0.25"
+    - name: TIDAL_THETA_STOP
+      value: "0.15"
+    - name: TIDAL_TP8_THETA_START
+      value: "0.35"
+    - name: TIDAL_DENSITY_CAP_PER_NODE
+      value: "96"
+    - name: TIDAL_WEEKDAY_WINDOW
+      value: "18:00-08:00"
+    - name: TIDAL_WATERMARK_TRIGGER
+      value: "true"
+    - name: TIDAL_WATERMARK_LOW
+      value: "0.30"
+    - name: TIDAL_WATERMARK_STREAK
+      value: "4"
+    - name: TIDAL_WATERMARK_CLOSE_STREAK
+      value: "2"
+    - name: TIDAL_NODE_CPU
+      value: "256"
+    - name: TIDAL_NODE_MEM_GB
+      value: "2048"
+    - name: TIDAL_NODE_SSD_GB
+      value: "16384"
+    - name: TIDAL_RUNNER_URL
+      value: http://tidal-runner:8002
+    - name: TIDAL_KUEUE_ENABLED
+      value: "true"
+    - name: TIDAL_LEADER_KEY
+      value: tidal:scheduler:leader
+
+runner:
+  enabled: true
+  replicas: 2
+  image: {repository: "", tag: "", digest: ""}
+  resources:
+    requests: {cpu: 500m, memory: 1Gi}
+    limits: {cpu: "2", memory: 2Gi}
+  podAntiAffinity: hard
+  probes: {liveness: /healthz, readiness: /readyz}
+  leaderElection: {enabled: true, leaseName: tidal-runner-leader}
+  service: {type: ClusterIP, port: 8002}
+  env:
+    - name: TIDAL_PG_DSN
+      valueFrom: {secretKeyRef: {name: tidal-platform, key: pg-dsn}}
+    - name: TIDAL_REDIS_URL
+      valueFrom: {secretKeyRef: {name: tidal-platform, key: redis-url}}
+    - name: TIDAL_S3_ENDPOINT
+      valueFrom: {secretKeyRef: {name: tidal-platform, key: s3-endpoint}}
+    - name: TIDAL_RUNNER_IMAGE
+      value: registry.internal/tidal/tidal-agent/agent-runtime@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    - name: TIDAL_RUNNER_KUEUE_ENABLED
+      value: "true"
+    - name: TIDAL_RUNNER_JOB_TTL_S
+      value: "3600"
+    - name: TIDAL_RUNNER_MAX_ATTEMPTS
+      value: "3"
+    - name: TIDAL_RUNNER_K8S_IN_CLUSTER
+      value: "true"
+    - name: TIDAL_RUNNER_MODEL_GATEWAY_URL
+      value: http://tidal-model-gateway:8004
+    - name: TIDAL_RUNNER_MCP_GATEWAY_URL
+      value: http://tidal-mcp-gateway:8005
+    - name: TIDAL_RUNNER_ARTIFACT_ENDPOINT
+      value: http://tidal-runner:8002
+    - name: TIDAL_RUNNER_ARTIFACT_BUCKET
+      value: tidal-artifacts
+    - name: TIDAL_RUNNER_OBJECT_STORE_TENANT_PREFIX
+      value: tenants
+    - name: TIDAL_RUNNER_HARBOR_REGISTRY
+      value: registry.internal/tidal
+    - name: TIDAL_RUNNER_IMAGE_PULL_SECRETS
+      value: tidal-registry
+    - name: TIDAL_RUNNER_WORKSPACE_SIZE_GI
+      value: "20"
+    - name: TIDAL_RUNNER_EPHEMERAL_STORAGE_GI
+      value: "10"
+    - name: TIDAL_RUNNER_DEV_AUTH_SECRET
+      valueFrom: {secretKeyRef: {name: tidal-platform, key: dev-auth-secret}}
+    - name: TIDAL_RUNNER_EGRESS_PROXY_URL
+      value: http://tidal-egress-gateway.tidal-system:8443
+
+watchdog:
+  enabled: true
+  replicas: 2
+  image: {repository: "", tag: "", digest: ""}
+  resources:
+    requests: {cpu: 250m, memory: 512Mi}
+    limits: {cpu: "1", memory: 1Gi}
+  podAntiAffinity: soft
+  probes: {liveness: /healthz, readiness: /readyz}
+  leaderElection: {enabled: true, leaseName: tidal-watchdog-leader}
+  service: {type: ClusterIP, port: 8003}
+  env:
+    - name: TIDAL_PG_DSN
+      valueFrom: {secretKeyRef: {name: tidal-platform, key: pg-dsn}}
+    - name: TIDAL_REDIS_URL
+      valueFrom: {secretKeyRef: {name: tidal-platform, key: redis-url}}
+    - name: TIDAL_WATCHDOG_INTERVAL_S
+      value: "30"
+    - name: TIDAL_THETA_START
+      value: "0.25"
+    - name: TIDAL_THETA_STOP
+      value: "0.15"
+    - name: TIDAL_TP8_THETA_START
+      value: "0.35"
+    - name: TIDAL_STOP_STREAK
+      value: "2"
+    - name: TIDAL_PROMETHEUS_URL
+      value: http://victoriametrics.monitoring:8428
+    - name: TIDAL_METRICS_URL
+      value: http://victoriametrics.monitoring:8428
+    - name: TIDAL_KUEUE_ENABLED
+      value: "true"
+    - name: TIDAL_WATCHDOG_SHADOW_MODE
+      value: "false"
+
+modelGateway:
+  enabled: true
+  replicas: 2
+  image: {repository: "", tag: "", digest: ""}
+  resources:
+    requests: {cpu: "1", memory: 2Gi}
+    limits: {cpu: "4", memory: 4Gi}
+  podAntiAffinity: hard
+  probes: {liveness: /healthz, readiness: /readyz}
+  service: {type: ClusterIP, port: 8004}
+  serviceMonitor: {enabled: true, interval: 10s}
+  env:
+    - name: TIDAL_MGW_CONFIG_FILE
+      value: /etc/tidal/endpoints.yaml
+    - name: TIDAL_MGW_REDIS_URL
+      valueFrom: {secretKeyRef: {name: tidal-platform, key: redis-url}}
+    - name: TIDAL_MGW_DEV_AUTH_SECRET
+      valueFrom: {secretKeyRef: {name: tidal-platform, key: dev-auth-secret}}
+    - name: TIDAL_MGW_ALLOW_HTTP
+      value: "true"
+    # D6: refuse to become ready if any endpoint leaves the internal domain or
+    # if external DNS/telemetry is reachable.
+    - name: TIDAL_MGW_SOVEREIGNTY_STARTUP_CHECK
+      value: "true"
+    - name: HF_HUB_OFFLINE
+      value: "1"
+    - name: TRANSFORMERS_OFFLINE
+      value: "1"
+    - name: DO_NOT_TRACK
+      value: "1"
+    - name: ANONYMIZED_TELEMETRY
+      value: "false"
+    - name: TIDAL_MGW_RATELIMIT_RPS
+      value: "20"
+    - name: TIDAL_MGW_RATELIMIT_BURST
+      value: "40"
+    - name: TIDAL_MODEL_API_KEY
+      valueFrom: {secretKeyRef: {name: tidal-platform, key: model-api-key, optional: true}}
+  endpoints:
+    - name: deepseek-v4.1-flash-1017
+      baseUrl: http://llm-inference.inference.svc.cluster.local:8000/v1
+      apiKeyEnv: TIDAL_MODEL_API_KEY
+      models: [deepseek-v4.1-flash-1017]
+      weight: 100
+      timeoutSeconds: 600
+    - name: deepseek-v4.1-flash-1017-canary
+      baseUrl: http://llm-inference-canary.inference.svc.cluster.local:8000/v1
+      apiKeyEnv: TIDAL_MODEL_API_KEY
+      models: [deepseek-v4.1-flash-1017]
+      weight: 0
+      timeoutSeconds: 600
+  rateLimit: {defaultRps: 20, defaultBurst: 40, redis: true}
+  extraVolumeMounts:
+    - {name: model-endpoints, mountPath: /etc/tidal, readOnly: true}
+  extraVolumes:
+    - name: model-endpoints
+      configMap: {name: tidal-model-endpoints}
+
+mcpGateway:
+  enabled: true
+  replicas: 2
+  image: {repository: "", tag: "", digest: ""}
+  resources:
+    requests: {cpu: 500m, memory: 1Gi}
+    limits: {cpu: "2", memory: 2Gi}
+  podAntiAffinity: hard
+  probes: {liveness: /healthz, readiness: /readyz}
+  service: {type: ClusterIP, port: 8005}
+  env:
+    - name: TIDAL_MCP_PG_DSN
+      valueFrom: {secretKeyRef: {name: tidal-platform, key: pg-dsn}}
+    - name: TIDAL_MCP_REDIS_URL
+      valueFrom: {secretKeyRef: {name: tidal-platform, key: redis-url}}
+    - name: TIDAL_MCP_DEV_AUTH_SECRET
+      valueFrom: {secretKeyRef: {name: tidal-platform, key: dev-auth-secret}}
+    - name: TIDAL_MCP_CRED_KEY
+      valueFrom: {secretKeyRef: {name: tidal-platform, key: dev-credential-key}}
+    - name: TIDAL_MCP_REQUIRE_ALLOWLIST
+      value: "true"
+    - name: TIDAL_MCP_AUDIT_FAIL_MODE
+      value: closed
+
+# P0 (iteration 7): adoption → MR/file delivery runs in this Deployment.
+# Single replica because the JSON plan/preview store is pod-local; delivery
+# receipts are persisted on the task row so a restart never loses evidence.
+distributor:
+  enabled: true
+  replicas: 1
+  image: {repository: "", tag: "", digest: ""}
+  resources:
+    requests: {cpu: 250m, memory: 512Mi}
+    limits: {cpu: "1", memory: 1Gi}
+  podAntiAffinity: soft
+  probes: {liveness: /healthz, readiness: /readyz}
+  service: {type: ClusterIP, port: 8006}
+  env:
+    - name: TIDAL_PG_DSN
+      valueFrom: {secretKeyRef: {name: tidal-platform, key: pg-dsn}}
+    - name: TIDAL_REDIS_URL
+      valueFrom: {secretKeyRef: {name: tidal-platform, key: redis-url}}
+    - name: TIDAL_S3_ENDPOINT
+      valueFrom: {secretKeyRef: {name: tidal-platform, key: s3-endpoint}}
+    - name: TIDAL_DISTRIBUTOR_SERVICE_TOKEN
+      valueFrom: {secretKeyRef: {name: tidal-platform, key: distributor-service-token}}
+    - name: TIDAL_DISTRIBUTOR_VAULT_MASTER_KEY_REF
+      valueFrom: {secretKeyRef: {name: tidal-platform, key: vault-master-key-ref}}
+    - name: TIDAL_DISTRIBUTOR_STATE_DIR
+      value: /var/lib/tidal/distributor
+    - name: TIDAL_DISTRIBUTOR_GIT_BASE_URL
+      value: https://git.internal
+    - name: TIDAL_DISTRIBUTOR_GIT_HOST_ALLOWLIST
+      value: '["git.internal"]'
+  extraVolumes:
+    - name: distributor-state
+      emptyDir: {}
+  extraVolumeMounts:
+    - name: distributor-state
+      mountPath: /var/lib/tidal/distributor
+
+# Iteration 9: periodic subscriptions are evaluated by the apiserver's
+# in-process ticker (cron expressions are stored per subscription).  The
+# default is on so a stock Helm install really runs "weekly/daily" stories;
+# set tickSeconds: 0 to require manual triggering only.
+subscription:
+  tickSeconds: 30
+
+console:
+  enabled: true
+  replicas: 2
+  image: {repository: "", tag: "", digest: ""}
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {cpu: 500m, memory: 256Mi}
+  podAntiAffinity: soft
+  probes: {liveness: /, readiness: /}
+  service: {type: ClusterIP, port: 80}
+  apiBaseUrl: /api
+  env: []
+
+# Data services are managed by the platform DB operator / external RDS.
+# Values below feed connection defaults and the runbook; the chart does not
+# install stateful subcharts (see deploy/compose for the local stack).
+postgresql:
+  mode: internal
+  external:
+    host: ""
+    port: 5432
+    database: tidal
+    existingSecret: tidal-pg-external
+  internal:
+    image: postgres:16
+    replicas: 2
+    resources:
+      requests: {cpu: "4", memory: 16Gi}
+      limits: {cpu: "8", memory: 32Gi}
+    storage: {size: 500Gi, storageClass: local-nvme}
+    auth: {database: tidal, username: tidal, existingSecret: tidal-pg}
+    metrics: {enabled: true}
+  # E5-T2: CloudNativePG 3-instance HA. Iteration 4 (ADR-015) enables HA by
+  # default so a plain `helm install` is never a single point of failure.
+  # dev/local stacks use deploy/compose instead of this chart.
+  ha:
+    enabled: true
+    clusterName: tidal-pg
+    replicas: 3
+    syncReplicas: 1
+    synchronousCommit: remote_apply
+    # Operator-level failover semantics used by scripts/dr/cnpg_operator_drill.sh.
+    primaryUpdateMethod: switchover
+    failoverDelay: 0
+    switchoverDelay: 60
+    maxSlotWalKeepSize: 10GB
+    checkpointTimeout: 15min
+    maxWalSize: 8GB
+    imageName: ghcr.io/cloudnative-pg/postgresql:16
+    storage: {size: 500Gi, storageClass: local-nvme}
+    pooler:
+      enabled: true
+      instances: 2
+      poolMode: transaction
+      maxClientConn: "1000"
+      defaultPoolSize: "50"
+
+redis:
+  mode: internal
+  external: {url: "", existingSecret: tidal-redis-external}
+  internal:
+    image: redis:7
+    replicas: 3
+    sentinel: {enabled: true}
+    resources:
+      requests: {cpu: "1", memory: 2Gi}
+      limits: {cpu: "2", memory: 4Gi}
+    persistence: {size: 20Gi, storageClass: local-nvme}
+    auth: {enabled: true, existingSecret: tidal-redis}
+  # E5-T5: Redis Sentinel HA; on by default per ADR-015.
+  ha:
+    enabled: true
+    replicas: 3
+    appendFsync: everysec
+    downAfterMilliseconds: 5000
+    failoverTimeoutMs: 60000
+  sentinel:
+    enabled: true
+
+minio:
+  mode: internal
+  external: {endpoint: "", existingSecret: tidal-s3-external}
+  internal:
+    image: minio/minio
+    replicas: 4
+    drivesPerNode: 4
+    resources:
+      requests: {cpu: "1", memory: 4Gi}
+      limits: {cpu: "2", memory: 8Gi}
+    storage: {size: 1Ti, storageClass: local-nvme}
+    buckets: [tidal-artifacts, tidal-checkpoints, tidal-logs]
+    existingSecret: tidal-minio
+  # E5-T5: erasure-coded 4-node MinIO with versioning + Object Lock (default on).
+  erasure:
+    enabled: true
+    replicas: 4
+    drivesPerNode: 4
+    buckets: [tidal-artifacts, tidal-checkpoints, tidal-logs, tidal-audit]
+    objectLock:
+      enabled: true
+      bucket: tidal-audit
+      mode: GOVERNANCE
+      days: 90
+
+# D4: MinIO COMPLIANCE Object Lock mirror, on by default.  The hot WORM layer
+# remains the PG audit table; the object-lock bucket is the second copy.
+worm:
+  enabled: true
+  bucket: tidal-audit-worm
+  retentionDays: 1095
+  endpoint: "" # defaults to http://tidal-minio.<namespace>.svc:9000
+  accessKeySecretKey: minio-root-user
+  secretKeySecretKey: minio-root-password
+  mcImage: registry.internal/tidal/mc:RELEASE.2026-01-01
+
+# E5-T3: daily base backup + continuous WAL archiving/PITR (default on).
+backup:
+  enabled: true
+  schedule: "0 2 * * *"
+  monthlySchedule: "0 3 1 * *"
+  retentionDays: 30
+  monthlyRetentionDays: 90
+  bucket: tidal-backup
+  endpointURL: ""
+  existingSecret: tidal-backup-s3
+  kmsKeyRef: alias/tidal-backup
+  walArchiveCheck:
+    enabled: true
+    schedule: "*/5 * * * *"
+    image: postgres:16
+    maxLagSeconds: 900
+  verify:
+    enabled: false
+    schedule: "30 2 * * *"
+
+# E5-T4: disaster-recovery drill budgets and evidence archive.
+dr:
+  enabled: true
+  rtoMinutes: 30
+  rpoMinutes: 5
+  drillSchedule: "0 4 1 */3 *"
+  reportDir: /var/lib/tidal-dr/reports
+  evidenceBucket: tidal-dr-evidence
+  restoreNamespace: tidal-dr-restore
+  smokeUrl: ""
+
+# E5-T6: runbook link base injected into alert annotations/ConfigMap.
+alerts:
+  runbookBaseUrl: https://runbook.internal/tidal
+
+kueue:
+  enabled: true
+  installCRs: true
+  clusterQueue:
+    name: tidal-cq
+    cohort: tidal
+    nominalQuota: {cpu: "20000", memory: 40Ti, pods: "12000"}
+    borrowingLimit: {cpu: "60000"}
+    stopPolicy: HoldAndDrain
+  localQueue: {name: tidal-lq}
+  preemption: {withinClusterQueue: LowerPriority}
+
+koordinator:
+  enabled: true
+  installCRs: true
+  qosClass: BE
+  cpuSuppressThresholdPercent: 78
+
+runtimeClasses:
+  gvisor: {enabled: true, handler: runsc}
+  kata: {enabled: false, handler: kata}
+
+priorityClasses:
+  # D-013 (Q-008): training is the highest priority, then inference, then agent.
+  # E5: control-plane services outrank agent pods but never inference/training.
+  training: 1000000
+  inference: 500000
+  tidalControlPlane: 200
+  tidalAgent: 100
+  tidalAgentSpot: 50
+
+ingress:
+  enabled: true
+  className: nginx
+  host: tidal.example.internal
+  tls:
+    enabled: true
+    secretName: tidal-tls
+    issuer: letsencrypt-internal
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-body-size: "32m"
+
+# P2: Harbor scan + cosign key-mode image admission webhook.  Disabled by
+# default so existing installations keep rendering unchanged; production
+# installs enable it explicitly (and must provide the Harbor robot secret and
+# cert-manager or an existing TLS secret).  See runbook §12.
+admissionWebhook:
+  enabled: false
+  name: tidal-admission-webhook
+  replicas: 2
+  image:
+    repository: tidal-agent/admission-webhook
+    tag: "0.1.0"
+    digest: ""
+  port: 8443
+  failurePolicy: Fail
+  timeoutSeconds: 10
+  priorityClassName: tidal-control-plane
+  maxImages: 16
+  registries:
+    allowed: ["registry.internal", "*.corp.internal"]
+    requireDigest: true
+    requireSignature: false
+  scan:
+    requireScanned: true
+    maxCritical: 0
+    maxHigh: 0
+    maxMedium: null
+    allowedStatuses: "Success"
+    cacheTtlSeconds: 300
+  harbor:
+    baseUrl: https://harbor.internal
+    project: ""
+    authSecretName: tidal-harbor-robot
+    authSecretKey: authorization
+  signature:
+    binary: cosign
+    timeoutSeconds: 10
+    publicKeySecretName: tidal-cosign-pub
+    publicKeySecretKey: cosign.pub
+  tls:
+    # certManager: issue + inject caBundle automatically (recommended).
+    # existingSecret: mount a pre-provisioned secret and set caBundle below.
+    mode: certManager
+    secretName: tidal-admission-webhook-tls
+    caBundle: ""
+    issuerRef:
+      name: tidal-ca
+      kind: Issuer
+      group: cert-manager.io
+    duration: 8760h
+    renewBefore: 720h
+  exemptNamespaces:
+    - kube-system
+    - kube-public
+    - kube-node-lease
+    - cnpg-system
+    - cert-manager
+    - tidal-system
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {cpu: 500m, memory: 512Mi}
+  networkPolicy:
+    enabled: false
+    apiserverCIDRs: ["10.0.0.0/8"]
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+
+serviceMonitor:
+  enabled: true
+  interval: 15s
+  labels:
+    prometheus: tidal
+
+networkPolicy:
+  enabled: true
+  defaultDeny: true
+  allowedEgress: [dns, model-gateway, mcp-gateway, minio, runner]
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+hpa:
+  enabled: false
+  apiserver: {minReplicas: 2, maxReplicas: 6, targetCpuPercent: 70}
+  modelGateway: {minReplicas: 2, maxReplicas: 6, targetCpuPercent: 70}
+
+migration:
+  enabled: true
+  image: {repository: "", tag: "", digest: ""}
+  backoffLimit: 0
+
+tenantProvisioning:
+  enabled: false
+  image: {repository: tidal-agent/provisioner, tag: "0.1.0", digest: ""}
+  concurrency: 20
+  rbac: true

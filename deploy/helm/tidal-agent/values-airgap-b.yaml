@@ -1,0 +1,31 @@
+# Airgap B (default): logical isolation.  No public default route; internal
+# Git/artifact/model/object storage only, through the egress gateway.
+sovereignty:
+  profile: airgap_b
+  bu: platform
+  allowedZones: ["Z1", "Z2", "Z3"]
+  endpointSuffixes: [".corp.internal", ".svc.cluster.local"]
+  externalFallback: false
+  telemetryLocalOnly: true
+  externalAllowCidrs: ["10.30.0.0/16"]
+  internetProxyCidr: ""
+
+egressGateway:
+  enabled: true
+  fqdnAllowlist: ".corp.internal"
+  sniAllowlist: ".corp.internal"
+  allowedMethods: "GET,HEAD,POST,PUT,PATCH,DELETE"
+  allowedPathPrefixes: "/v1,/files"
+  internetProxyEnabled: false
+
+dnsRpz:
+  enabled: true
+  deploy: true
+
+observability:
+  localStack:
+    enabled: true
+
+worm:
+  enabled: true
+  retentionDays: 1095

@@ -1,0 +1,12 @@
+# Local-only smoke rule: proves rule evaluation -> Alertmanager -> webhook.
+groups:
+  - name: tidal-lgtm-smoke
+    interval: 5s
+    rules:
+      - alert: TidalLgtmSmoke
+        expr: vector(1)
+        labels:
+          severity: P2
+          service: observability
+        annotations:
+          summary: "compose LGTM smoke alert (expected while the local profile runs)"

@@ -1,0 +1,175 @@
+id: US-346
+title: 数据质量规则生成与巡检
+task_type: data
+domain_cell: mfg
+priority: P1
+clearance: L3
+window: mfg-lowpeak
+version: 1
+checkpoint: step-level(per_table)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - mfg
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    table_specs_uri:
+      type: string
+      format: uri
+    lake_metadata_ref:
+      type: string
+    rule_types:
+      type: array
+      items:
+        type: string
+        enum:
+        - completeness
+        - uniqueness
+        - timeliness
+        - enum
+      default:
+      - completeness
+      - uniqueness
+      - timeliness
+      - enum
+    write_production:
+      type: boolean
+      default: false
+  required:
+  - project_space
+  - domain_cell
+  - table_specs_uri
+  - lake_metadata_ref
+  additionalProperties: true
+context_refs:
+- snapshot:${table_specs_uri}
+- mcp:datalake#get_metadata
+- mcp:mes#get_tables
+- mcp:erp#get_tables
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - specs
+  - metadata
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - dq_samples.json
+  checkpoint: true
+  retry: 2
+  type: data_query
+  inputs:
+    dataset: s1.metadata
+    readonly: true
+    trial_run: true
+    sql: SELECT table_name, column_name, null_rate, duplicate_rate FROM dq_profile
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - dq-report.xlsx
+  - rules.yaml
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: data_quality_rules
+  inputs:
+    specs: s1.specs
+    samples: s2.dq_samples.json
+    types: ${rule_types}
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - dq-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - dq-report.xlsx
+    prompt: 空值突增定位上游接口与时间窗，给影响报表；只输出建议不写生产表
+- id: s5
+  depends_on:
+  - s4
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - dq-report.xlsx
+    - rules.yaml
+    - dq-notes.md
+- id: s6
+  depends_on:
+  - s5
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

@@ -1,0 +1,94 @@
+id: US-413
+title: 标注数据质量抽检
+task_type: data
+priority: P1
+params_schema:
+  batch_id:
+    type: str
+  sample_size:
+    type: int
+    default: 500
+    le: 5000
+  error_types:
+    type: list[enum]
+    default:
+    - miss
+    - mislabel
+    - boundary
+  annotator_stats:
+    type: bool
+    default: true
+context_refs:
+- mcp://M-06/label-platform/batches/${batch_id}/samples?mount=ro
+- mcp://M-08/data-platform/annotations?batch=${batch_id}
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - batch_meta
+  - sample_refs
+  retry: 2
+  ckpt: false
+  in:
+    batch_id: ${batch_id}
+- id: s2
+  type: label_quality_audit
+  uses: domain.label_quality_audit
+  out:
+  - qc_jsonl
+  retry: 1
+  ckpt: per batch shard
+  needs:
+  - s1
+  in:
+    sample_refs: ${sample_refs}
+    error_types: ${error_types}
+    sample_size: ${sample_size}
+- id: s3
+  type: code_run
+  uses: domain.qc_aggregate
+  needs:
+  - s2
+  out:
+  - qc_report_md
+  - rework_list
+  retry: 1
+  ckpt: true
+  in:
+    qc_jsonl: ${qc_jsonl}
+    annotator_stats: ${annotator_stats}
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    qc_report_md: ${qc_report_md}
+    rework_list: ${rework_list}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L3
+domains:
+- algorithm
+checkpoint: 按批次检查点；产物只留脱敏缩略图与统计，原图不复制

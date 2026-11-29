@@ -1,0 +1,14 @@
+# Local Alertmanager: every alert goes to the in-stack webhook receiver so the
+# compose smoke test can prove the delivery path (P2 route mirrors prod).
+route:
+  receiver: webhook
+  group_by: [alertname, severity]
+  group_wait: 2s
+  group_interval: 5s
+  repeat_interval: 1h
+
+receivers:
+  - name: webhook
+    webhook_configs:
+      - url: http://alert-webhook:8080/
+        send_resolved: false

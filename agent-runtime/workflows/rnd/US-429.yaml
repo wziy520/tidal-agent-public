@@ -1,0 +1,78 @@
+id: US-429
+title: 接口契约一致性检查
+task_type: review
+priority: P1
+params_schema:
+  openapi_old_uri:
+    type: s3_uri
+  openapi_new_uri:
+    type: s3_uri
+  sdk_config_uri:
+    type: s3_uri
+  device_protocol_uri:
+    type: s3_uri
+context_refs:
+- mcp://M-01/git/sdk?uri=${sdk_config_uri}&ro=true
+- mcp://M-03/artifacts/openapi?meta_only=true
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - contract_inputs
+  retry: 2
+  ckpt: false
+  in:
+    openapi_old_uri: ${openapi_old_uri}
+    openapi_new_uri: ${openapi_new_uri}
+    sdk_config_uri: ${sdk_config_uri}
+    device_protocol_uri: ${device_protocol_uri}
+- id: s2
+  type: contract_compat_check
+  uses: domain.contract_compat_check
+  out:
+  - diff_json
+  - breaking_list
+  - manual_confirm
+  retry: 1
+  ckpt: false
+  needs:
+  - s1
+  in:
+    contract_inputs: ${contract_inputs}
+- id: s3
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s2
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    diff_json: ${diff_json}
+    breaking_list: ${breaking_list}
+    manual_confirm: ${manual_confirm}
+- id: s4
+  type: notify
+  uses: common.notify
+  needs:
+  - s3
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - gate.blocked
+  channels:
+  - inapp
+clearance: L2
+domains:
+- software
+checkpoint: 无需检查点；破坏性变更列出全部读取方；动态字段单列

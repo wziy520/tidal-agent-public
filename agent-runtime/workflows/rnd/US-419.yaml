@@ -1,0 +1,93 @@
+id: US-419
+title: 驱动代码 review 与寄存器访问审计
+task_type: review
+priority: P1
+params_schema:
+  mr_ref:
+    type: MrRef
+  register_map_ref:
+    type: mcp_ref
+  rules:
+    type: list[enum]
+    default:
+    - range
+    - barrier
+    - blocking_in_isr
+context_refs:
+- mcp://M-01/git/mr/${mr_ref.repo}/${mr_ref.mr_id}/diff?ro=true
+- mcp://M-10/wiki/chip-manuals/${register_map_ref}
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - mr_diff
+  - register_map
+  retry: 2
+  ckpt: false
+  in:
+    mr_ref: ${mr_ref}
+    register_map_ref: ${register_map_ref}
+- id: s2
+  type: register_audit_review
+  uses: domain.register_audit_review
+  out:
+  - findings_jsonl
+  retry: 1
+  ckpt: per file
+  needs:
+  - s1
+  in:
+    mr_diff: ${mr_diff}
+    register_map: ${register_map}
+    rules: ${rules}
+- id: s3
+  type: llm_infer
+  uses: common.llm_infer
+  needs:
+  - s2
+  out:
+  - review_md
+  - manual_confirm
+  retry: 2
+  ckpt: true
+  in:
+    findings_jsonl: ${findings_jsonl}
+    prompt: 基于上游输入生成 review_md；仅引用给定材料，禁止臆造数据。
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    findings_jsonl: ${findings_jsonl}
+    review_md: ${review_md}
+    manual_confirm: ${manual_confirm}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+- git_push
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - gate.blocked
+  channels:
+  - inapp
+clearance: L2
+domains:
+- firmware
+checkpoint: 按文件检查点；动态地址列「需人工确认」，不误报为缺陷

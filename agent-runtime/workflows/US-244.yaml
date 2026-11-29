@@ -1,0 +1,96 @@
+id: US-244
+title: 供应商合同到期与续签提醒清单
+task_type: data
+domain_cell: periodic
+priority: P1
+clearance: L2
+window: periodic-window
+version: 2
+checkpoint: step-level(per_run)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+    domain_cell:
+      type: string
+    rules:
+      type: array
+      items:
+        type: string
+    doc_kind:
+      type: string
+    scope:
+      type: string
+    notice_window_days:
+      type: integer
+  additionalProperties: true
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - expiring-contracts.json
+  checkpoint: true
+  retry: 2
+  type: data_query
+  inputs:
+    sql: SELECT contract_id, vendor, category, owner_unit, amount, expires_at, auto_renew FROM procurement.contracts WHERE expires_at <= current_date + interval '90 days' ORDER BY expires_at
+    max_rows: 2000
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - renewal-history.json
+  checkpoint: true
+  retry: 2
+  type: data_query
+  inputs:
+    sql: SELECT contract_id, renewed_at, previous_amount, negotiation_note FROM procurement.renewals ORDER BY renewed_at DESC
+    max_rows: 2000
+- id: s3
+  depends_on:
+  - s1
+  - s2
+  outputs:
+  - contract-renewal-reminders.json
+  - renewal-brief.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    prompt: 扫描 ${s1.row_count} 份 90 天内到期合同，结合 ${s2.row_count} 条续签历史，按紧急程度输出续签提醒清单、推荐谈判要点与责任人，自动续签合同单独标注。
+    artifacts:
+    - expiring-contracts.json
+    - renewal-history.json
+    temperature: 0.1
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - contract-renewal-reminders.json
+    - renewal-brief.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+- kind: file_sync
+  path_prefix: periodic/US-244
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

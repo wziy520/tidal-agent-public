@@ -1,0 +1,97 @@
+id: US-456
+title: 技术文档多语言初稿
+task_type: doc
+priority: P1
+params_schema:
+  source_docs:
+    type: list[SourceRef]
+    min: 1
+    max: 20
+  target_languages:
+    type: list[str]
+    min: 1
+    max: 30
+  glossary_uri:
+    type: s3_uri
+  preserve_structure:
+    type: bool
+    default: true
+context_refs:
+- mcp://M-10/wiki/technical-docs?mount=ro
+- mcp://M-13/tms/glossary?uri=${glossary_uri}
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - doc_texts
+  - glossary
+  - structure
+  retry: 2
+  ckpt: false
+  in:
+    source_docs: ${source_docs}
+    glossary_uri: ${glossary_uri}
+- id: s2
+  type: doc_multilang
+  uses: domain.doc_multilang
+  out:
+  - translations_json
+  - term_report
+  retry: 1
+  ckpt: per language
+  needs:
+  - s1
+  in:
+    doc_texts: ${doc_texts}
+    target_languages: ${target_languages}
+    glossary: ${glossary}
+    structure: ${structure}
+- id: s3
+  type: doc_transform
+  uses: common.doc_transform
+  needs:
+  - s2
+  out:
+  - docx_refs
+  retry: 2
+  ckpt: true
+  in:
+    translations_json: ${translations_json}
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s2
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    translations_json: ${translations_json}
+    term_report: ${term_report}
+    docx_refs: ${docx_refs}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+- file_sync
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L2
+domains:
+- support
+checkpoint: 按章节/语言检查点；术语表中指定译法全文统一；未发布参数按 L2 禁外发

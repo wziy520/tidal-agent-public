@@ -1,0 +1,98 @@
+id: US-444
+title: 设计评审 checklist 生成
+task_type: doc
+priority: P1
+params_schema:
+  project_stage:
+    type: enum
+    values:
+    - EVT
+    - DVT
+    - PVT
+    - MP
+  product_type:
+    type: enum
+    values:
+    - drone
+    - camera
+    - gimbal
+    - controller
+    - accessory
+  dimensions:
+    type: list[enum]
+    default:
+    - electrical
+    - structure
+    - optical
+    - thermal
+    - compliance
+  history_issue_lib:
+    type: mcp_ref
+  classified:
+    type: bool
+    default: false
+context_refs:
+- mcp://M-04/plm/projects?stage=${project_stage}
+- mcp://M-10/wiki/review-checklists?product=${product_type}
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - template_inputs
+  retry: 2
+  ckpt: false
+  in:
+    project_stage: ${project_stage}
+    product_type: ${product_type}
+    history_issue_lib: ${history_issue_lib}
+- id: s2
+  type: design_checklist_gen
+  uses: domain.design_checklist_gen
+  out:
+  - checklist_md
+  - key_items
+  retry: 1
+  ckpt: false
+  needs:
+  - s1
+  in:
+    template_inputs: ${template_inputs}
+    dimensions: ${dimensions}
+    classified: ${classified}
+- id: s3
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s2
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    checklist_md: ${checklist_md}
+    key_items: ${key_items}
+- id: s4
+  type: notify
+  uses: common.notify
+  needs:
+  - s3
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+- file_sync
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L2
+domains:
+- hardware
+- support
+checkpoint: 无需检查点；涉密项目不引用其他项目具体案例，仅保留通用判据

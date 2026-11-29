@@ -1,0 +1,161 @@
+id: US-356
+title: 月度经营分析预实差异归因
+task_type: data
+domain_cell: corp
+priority: P1
+clearance: L3
+window: corp-window
+version: 1
+checkpoint: step-level(per_report)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - corp
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    bu_id:
+      type: string
+    period:
+      type: string
+    erp_actual_ref:
+      type: string
+    budget_ref:
+      type: string
+    volume_ref:
+      type: string
+    require_closed_period:
+      type: boolean
+      default: true
+  required:
+  - project_space
+  - domain_cell
+  - bu_id
+  - period
+  - erp_actual_ref
+  - budget_ref
+  - volume_ref
+  additionalProperties: true
+context_refs:
+- mcp:erp#get_actuals
+- mcp:bi#get_metric
+- mcp:budget#get_plan
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - actuals
+  - budget
+  - volume
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+    require_closed: ${require_closed_period}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - monthly-analysis.md
+  - variance.xlsx
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: fpna_analysis
+  inputs:
+    mode: variance
+    bu: ${bu_id}
+    period: ${period}
+    actuals: s1.actuals
+    budget: s1.budget
+    volume: s1.volume
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - variance-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - monthly-analysis.md
+    - variance.xlsx
+    prompt: 收入/成本/费用/现金流拆分；量价费归因；无法解释标待业务确认；未关账拒绝结论
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - monthly-analysis.md
+    - variance.xlsx
+    - variance-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

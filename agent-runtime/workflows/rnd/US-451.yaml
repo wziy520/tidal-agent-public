@@ -1,0 +1,90 @@
+id: US-451
+title: 缺陷聚类与质量趋势
+task_type: data
+priority: P1
+params_schema:
+  defect_query:
+    type: mcp_ref
+  versions:
+    type: list[str]
+    min: 1
+    max: 20
+  risk_threshold:
+    type: float
+    default: 0.1
+context_refs:
+- mcp://M-11/tickets/defects?query=${defect_query}&redact_customer=true
+- mcp://M-04/plm/releases?versions=${versions}
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - defect_rows
+  - release_meta
+  retry: 2
+  ckpt: false
+  in:
+    defect_query: ${defect_query}
+    versions: ${versions}
+- id: s2
+  type: defect_trend_cluster
+  uses: domain.defect_trend_cluster
+  out:
+  - cluster_json
+  - trend_json
+  retry: 1
+  ckpt: false
+  needs:
+  - s1
+  in:
+    defect_rows: ${defect_rows}
+    release_meta: ${release_meta}
+    risk_threshold: ${risk_threshold}
+- id: s3
+  type: llm_infer
+  uses: common.llm_infer
+  needs:
+  - s2
+  out:
+  - quality_report_md
+  retry: 2
+  ckpt: true
+  in:
+    trend_json: ${trend_json}
+    prompt: 基于上游输入生成 quality_report_md；仅引用给定材料，禁止臆造数据。
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    cluster_json: ${cluster_json}
+    trend_json: ${trend_json}
+    quality_report_md: ${quality_report_md}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L2
+domains:
+- verification
+checkpoint: 无需检查点；客户标识脱敏后方可落产物

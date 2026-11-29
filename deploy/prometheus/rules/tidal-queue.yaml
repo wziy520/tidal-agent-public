@@ -1,0 +1,19 @@
+groups:
+  - name: tidal-queue
+    rules:
+      # Window-closed backlog is expected: every queue alert is gated on
+      # tidal_window_open == 1.  tidal_window_open == 0 must not page.
+      - alert: QueueBacklog
+        expr: (sum(tidal_queue_depth{scope="global"}) > 5000) and on() (tidal_window_open == 1)
+        for: 10m
+        labels: {severity: P1, service: scheduler}
+        annotations:
+          summary: "窗口内全局排队 > 5000，检查准入速率与 headroom"
+          runbook: "plans/specs/07-runbook.md#queue-backlog"
+      - alert: QueueStarvation
+        expr: max by (tenant) (tidal_queue_oldest_age_seconds) > 3600
+        for: 15m
+        labels: {severity: P2, service: scheduler}
+        annotations:
+          summary: "存在租户队首任务等待 > 1h，检查 DRF/老化"
+          runbook: "plans/specs/07-runbook.md#queue-starvation"

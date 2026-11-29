@@ -1,0 +1,175 @@
+id: US-316
+title: 工况回放切片与标定报告草稿
+task_type: data
+domain_cell: rnd
+priority: P1
+clearance: L4
+window: rnd-default
+version: 1
+checkpoint: step-level(per_test)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - rnd
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    test_session_id:
+      type: string
+    event_types:
+      type: array
+      items:
+        type: string
+        enum:
+        - accel
+        - climb
+        - thermal
+        - decel
+    alignment_version:
+      type: string
+    statistic_keys:
+      type: array
+      items:
+        type: string
+  required:
+  - project_space
+  - domain_cell
+  - test_session_id
+  - event_types
+  - alignment_version
+  - statistic_keys
+  additionalProperties: false
+context_refs:
+- mcp:testdata#query
+- mcp:cal#get_map_metadata
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - session
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+    isolated_node: true
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - cal-report.md
+  - slice-index.json
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: condition_slice_report
+  fan_out: event_types
+  inputs:
+    session: s1.session
+    events: ${event_types}
+    version: ${alignment_version}
+    stats: ${statistic_keys}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - cal-report-narrative.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - slice-index.json
+    summary_only: true
+    prompt: 每段关键参数统计，标明版本与时间窗
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - cal-report.md
+    - slice-index.json
+    - cal-report-narrative.md
+- id: s5
+  depends_on:
+  - s4
+  outputs:
+  - approval_record
+  checkpoint: true
+  retry: 2
+  type: approval_gate
+  inputs:
+    policy: four_eyes
+    approvers:
+    - role:domain-owner
+    - role:security-officer
+    action: US-316-release
+- id: s6
+  depends_on:
+  - s5
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+  - email

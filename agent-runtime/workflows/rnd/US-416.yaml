@@ -1,0 +1,99 @@
+id: US-416
+title: 固件单元测试与 HIL 用例生成
+task_type: code_dev
+priority: P1
+params_schema:
+  module_src_uri:
+    type: s3_uri
+  interface_spec_uri:
+    type: s3_uri
+  framework:
+    type: enum
+    default: ceedling
+  min_cases:
+    type: int
+    default: 8
+context_refs:
+- mcp://M-01/git/module?uri=${module_src_uri}&ro=true
+- mcp://M-05/hil/bench-catalog
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - module_src
+  - iface_spec
+  retry: 2
+  ckpt: false
+  in:
+    module_src_uri: ${module_src_uri}
+    interface_spec_uri: ${interface_spec_uri}
+- id: s2
+  type: hil_test_gen
+  uses: domain.hil_test_gen
+  out:
+  - tests_patch
+  - hil_notes
+  retry: 1
+  ckpt: per module
+  needs:
+  - s1
+  in:
+    module_src: ${module_src}
+    iface_spec: ${iface_spec}
+    framework: ${framework}
+    min_cases: ${min_cases}
+- id: s3
+  type: code_run
+  uses: common.code_run
+  needs:
+  - s2
+  out:
+  - compile_report
+  - coverage_est
+  retry: 1
+  ckpt: true
+  in:
+    tests_patch: ${tests_patch}
+    framework: ${framework}
+    command:
+    - pytest
+    - -q
+    timeout_s: 600
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    tests_patch: ${tests_patch}
+    hil_notes: ${hil_notes}
+    compile_report: ${compile_report}
+    coverage_est: ${coverage_est}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+- git_push
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L2
+domains:
+- firmware
+checkpoint: 按模块检查点；无法模拟的寄存器访问单列「需 HIL」并给桩建议

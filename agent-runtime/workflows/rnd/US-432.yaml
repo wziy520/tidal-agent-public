@@ -1,0 +1,100 @@
+id: US-432
+title: SDK 文档与示例代码同步
+task_type: doc
+priority: P1
+params_schema:
+  api_diff_uri:
+    type: s3_uri
+  doc_repo:
+    type: RepoRef
+  languages:
+    type: list[enum]
+    default:
+    - zh
+    - en
+  require_examples:
+    type: bool
+    default: true
+context_refs:
+- mcp://M-01/git/docs?repo=${doc_repo.url}&ro=true
+- mcp://M-10/wiki/sdk-doc-style-guide
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - api_diff
+  - doc_tree
+  retry: 2
+  ckpt: false
+  in:
+    api_diff_uri: ${api_diff_uri}
+    doc_repo: ${doc_repo}
+- id: s2
+  type: sdk_doc_sync
+  uses: domain.sdk_doc_sync
+  out:
+  - docs_patch
+  - sample_patches
+  retry: 1
+  ckpt: per interface
+  needs:
+  - s1
+  in:
+    api_diff: ${api_diff}
+    doc_tree: ${doc_tree}
+    languages: ${languages}
+    require_examples: ${require_examples}
+- id: s3
+  type: code_run
+  uses: common.code_run
+  needs:
+  - s2
+  out:
+  - compile_report
+  retry: 1
+  ckpt: true
+  in:
+    sample_patches: ${sample_patches}
+    command:
+    - python
+    - -m
+    - tidal_tools.sdk_doc_sync
+    timeout_s: 600
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    docs_patch: ${docs_patch}
+    sample_patches: ${sample_patches}
+    compile_report: ${compile_report}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- git_push
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L1
+domains:
+- software
+- support
+checkpoint: 按接口检查点；示例编译失败则不发布该示例；内部地址替换为占位符

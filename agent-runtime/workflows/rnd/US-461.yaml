@@ -1,0 +1,95 @@
+id: US-461
+title: 标注规范一致性抽检
+task_type: data
+priority: P1
+params_schema:
+  batch_id:
+    type: str
+  spec_doc_uri:
+    type: s3_uri
+  sample_size:
+    type: int
+    default: 500
+  category_threshold:
+    type: float
+    default: 0.8
+context_refs:
+- mcp://M-06/label-platform/batches/${batch_id}/samples?mount=ro
+- mcp://M-10/wiki/label-specs?uri=${spec_doc_uri}
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - sample_refs
+  - spec
+  retry: 2
+  ckpt: false
+  in:
+    batch_id: ${batch_id}
+    spec_doc_uri: ${spec_doc_uri}
+- id: s2
+  type: label_spec_conformance
+  uses: domain.label_spec_conformance
+  out:
+  - conformance_jsonl
+  - ambiguous_spec_items
+  retry: 1
+  ckpt: per batch
+  needs:
+  - s1
+  in:
+    sample_refs: ${sample_refs}
+    spec: ${spec}
+    sample_size: ${sample_size}
+- id: s3
+  type: llm_infer
+  uses: common.llm_infer
+  needs:
+  - s2
+  out:
+  - training_points_md
+  - example_errors
+  retry: 2
+  ckpt: true
+  in:
+    conformance_jsonl: ${conformance_jsonl}
+    category_threshold: ${category_threshold}
+    prompt: 基于上游输入生成 training_points_md；仅引用给定材料，禁止臆造数据。
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s2
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    conformance_jsonl: ${conformance_jsonl}
+    training_points_md: ${training_points_md}
+    ambiguous_spec_items: ${ambiguous_spec_items}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L3
+domains:
+- support
+- algorithm
+checkpoint: 按批次检查点；规范歧义列「规范待修订」，不归咎标注员

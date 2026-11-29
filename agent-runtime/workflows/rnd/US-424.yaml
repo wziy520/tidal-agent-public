@@ -1,0 +1,90 @@
+id: US-424
+title: SDK 接口变更对下游固件影响分析
+task_type: review
+priority: P2
+params_schema:
+  old_header_uri:
+    type: s3_uri
+  new_header_uri:
+    type: s3_uri
+  downstream_repos:
+    type: list[RepoRef]
+    min: 1
+    max: 400
+context_refs:
+- mcp://M-01/git/repos?ids=${downstream_repos}&ro=true
+- mcp://M-03/artifacts/sdk-releases?meta_only=true
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - header_diff
+  - repo_manifests
+  - skipped
+  retry: 2
+  ckpt: false
+  in:
+    old_header_uri: ${old_header_uri}
+    new_header_uri: ${new_header_uri}
+    downstream_repos: ${downstream_repos}
+- id: s2
+  type: sdk_impact_analysis
+  uses: domain.sdk_impact_analysis
+  out:
+  - impact_jsonl
+  - abi_breaks
+  retry: 1
+  ckpt: per repo
+  needs:
+  - s1
+  in:
+    header_diff: ${header_diff}
+    repo_manifests: ${repo_manifests}
+- id: s3
+  type: llm_infer
+  uses: common.llm_infer
+  needs:
+  - s2
+  out:
+  - impact_report_md
+  retry: 2
+  ckpt: true
+  in:
+    impact_jsonl: ${impact_jsonl}
+    abi_breaks: ${abi_breaks}
+    prompt: 基于上游输入生成 impact_report_md；仅引用给定材料，禁止臆造数据。
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    impact_report_md: ${impact_report_md}
+    skipped: ${skipped}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L2
+domains:
+- firmware
+checkpoint: 按仓库检查点；无权限仓记「因权限跳过 N 个仓」，不静默遗漏

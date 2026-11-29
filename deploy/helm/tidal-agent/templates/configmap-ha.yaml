@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tidal-ha-config
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" "tidal-ha-config") | nindent 4 }}
+data:
+  # E5 HA/DR contract (spec 10 §6.3); kept separate from the E2-owned
+  # sovereignty ConfigMap so both workflows can evolve independently.
+  TIDAL_BACKUP_BUCKET: {{ .Values.backup.bucket | quote }}
+  TIDAL_BACKUP_KMS_KEY_REF: {{ .Values.backup.kmsKeyRef | default "" | quote }}
+  TIDAL_DR_RTO_MINUTES: {{ .Values.dr.rtoMinutes | quote }}
+  TIDAL_DR_RPO_MINUTES: {{ .Values.dr.rpoMinutes | quote }}
+  TIDAL_ALERT_RUNBOOK_BASE_URL: {{ .Values.alerts.runbookBaseUrl | quote }}
+  TIDAL_PG_SYNC_COMMIT: {{ .Values.postgresql.ha.synchronousCommit | quote }}
+  TIDAL_PG_RETRY_MAX_BACKOFF_S: "30"

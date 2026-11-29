@@ -1,0 +1,70 @@
+{
+  "uid": "tidal-cost",
+  "title": "TidalAgent / 06 成本归因",
+  "schemaVersion": 39,
+  "refresh": "1m",
+  "time": {"from": "now-30d", "to": "now"},
+  "templating": {
+    "list": [
+      {"name": "cluster", "type": "query", "query": "label_values(up, cluster)"},
+      {"name": "tenant", "type": "query", "query": "label_values(tidal_llm_tokens_total, tenant)"},
+      {"name": "window", "type": "custom", "options": ["current", "last-night", "7d"]}
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Token throughput by tenant/model/kind",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {"expr": "sum by (tenant, model, kind) (rate(tidal_llm_tokens_total[1h]))", "legendFormat": "{{tenant}} / {{model}} / {{kind}}"}
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "LLM requests by tenant/endpoint",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {"expr": "sum by (tenant, endpoint) (rate(tidal_llm_requests_total[5m]))", "legendFormat": "{{tenant}} / {{endpoint}}"}
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Daily token spend projection",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {"expr": "predict_linear(sum by (tenant) (increase(tidal_llm_tokens_total[1d])), 6 * 3600)", "legendFormat": "{{tenant}} projected"}
+      ]
+    },
+    {
+      "id": 4,
+      "type": "bargauge",
+      "title": "Today tokens by tenant",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {"expr": "sum by (tenant) (increase(tidal_llm_tokens_total[1d]))", "legendFormat": "{{tenant}}"}
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "CPU hours by tenant",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {"expr": "sum by (tenant) (rate(tidal_agent_cpu_seconds_total[1h])) / 3600", "legendFormat": "{{tenant}}"}
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Cost rate (RMB/h) by tenant",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {"expr": "sum by (tenant) (rate(tidal_llm_tokens_total[1h])) * 0.0000084", "legendFormat": "{{tenant}}"}
+      ]
+    }
+  ]
+}

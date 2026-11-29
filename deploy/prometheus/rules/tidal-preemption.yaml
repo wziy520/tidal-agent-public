@@ -1,0 +1,24 @@
+groups:
+  - name: tidal-preemption
+    rules:
+      - alert: PreemptionStorm
+        expr: sum(rate(tidal_preemption_total[5m])) * 60 > 12
+        for: 5m
+        labels: {severity: P1, service: runner}
+        annotations:
+          summary: "抢占风暴（>12 次/分），检查 headroom 抖动或节点压力"
+          runbook: "plans/specs/07-runbook.md#preemption-storm"
+      - alert: CheckpointFailureHigh
+        expr: tidal:checkpoint_failure_ratio:10m > 0.05
+        for: 10m
+        labels: {severity: P1, service: runner}
+        annotations:
+          summary: "checkpoint 失败率 > 5%，抢占恢复率将受损"
+          runbook: "plans/specs/07-runbook.md#checkpoint-failure"
+      - alert: PreemptionRecoveryLow
+        expr: sum(rate(tidal_resume_total{result="ok"}[30m])) / clamp_min(sum(rate(tidal_resume_total[30m])), 1) < 0.99
+        for: 30m
+        labels: {severity: P1, service: runner}
+        annotations:
+          summary: "抢占恢复成功率 < 99%"
+          runbook: "plans/specs/07-runbook.md#checkpoint-failure"

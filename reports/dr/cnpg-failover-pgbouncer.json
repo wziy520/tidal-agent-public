@@ -1,0 +1,26 @@
+{
+  "drill": "cnpg_style_failover_with_pgbouncer",
+  "started_at": "2026-11-22T13:41:55Z",
+  "finished_at": "2026-11-22T13:42:31Z",
+  "environment": {
+    "runtime": "docker",
+    "postgres_image": "postgres:16-alpine",
+    "pgbouncer_image": "tidal/pgbouncer:1.22-alpine",
+    "replication_mode": "async"
+  },
+  "rto_seconds": 15.44426,
+  "failover_rto_seconds": 2.214716,
+  "pgbouncer_reconnect_seconds": 15.44426,
+  "rpo_transactions": 0,
+  "rpo_seconds": 0,
+  "acked_transactions": 773,
+  "recovered_transactions": 773,
+  "acked_max_id": 773,
+  "recovered_max_id": 773,
+  "replication_state_before_kill": "streaming",
+  "sync_state_before_kill": "async",
+  "pgbouncer_reloaded_with_sighup": true,
+  "post_promote_write_through_pgbouncer": true,
+  "budgets": {"rto_seconds": 1800, "rpo_seconds": 300},
+  "passed": true
+}

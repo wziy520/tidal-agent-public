@@ -1,0 +1,159 @@
+id: US-336
+title: 合同条款偏离与供应商风险扫描
+task_type: review
+domain_cell: mfg
+priority: P1
+clearance: L3
+window: mfg-lowpeak
+version: 1
+checkpoint: step-level(per_contract)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - mfg
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    contract_ids:
+      type: array
+      items:
+        type: string
+      minItems: 1
+      maxItems: 100
+    framework_ref:
+      type: string
+    delivery_history_ref:
+      type: string
+    risk_db_ref:
+      type: string
+    export_control_check:
+      type: boolean
+      default: true
+  required:
+  - project_space
+  - domain_cell
+  - contract_ids
+  - framework_ref
+  - delivery_history_ref
+  - risk_db_ref
+  additionalProperties: true
+context_refs:
+- mcp:contract#compare
+- mcp:srm#get_supplier
+- mcp:riskdb#query
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - contracts
+  - framework
+  - supplier
+  - risk
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - contract-risk.md
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: contract_deviation_review
+  fan_out: contract_ids
+  inputs:
+    profile: supplier
+    contracts: s1.contracts
+    framework: s1.framework
+    history: s1.supplier
+    risk: s1.risk
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - risk-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - contract-risk.md
+    prompt: 四类偏离；交付延迟趋势；涉出口管制物项转 EC 复核
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - contract-risk.md
+    - risk-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

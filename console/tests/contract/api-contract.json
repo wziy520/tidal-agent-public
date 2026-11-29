@@ -1,0 +1,894 @@
+{
+  "version": 1,
+  "description": "Shared response contract: backend Pydantic responses and MSW responses must both satisfy these shapes. TypeScript compile-time types are asserted in apiContract.test.ts.",
+  "schemas": {
+    "session_user": {
+      "uid": "string",
+      "tenant_id": "string",
+      "role": "string",
+      "display_name": "string",
+      "scopes": {
+        "type": "array",
+        "items": "string"
+      }
+    },
+    "pat": {
+      "id": "string",
+      "owner_uid": "string",
+      "name": "string",
+      "scopes": {
+        "type": "array",
+        "items": "string"
+      },
+      "expires_at": "string|null",
+      "last_used_at": "string|null",
+      "revoked": "boolean",
+      "revoked_at": "string|null",
+      "created_at": "string"
+    },
+    "task": {
+      "id": "string",
+      "tenant_id": "string",
+      "owner_uid": "string",
+      "task_type": "string",
+      "title": "string",
+      "params": "object",
+      "priority": "integer",
+      "deadline": "string|null",
+      "idempotency_key": "string|null",
+      "state": "string",
+      "attempts": "integer",
+      "max_attempts": "integer",
+      "checkpoint_uri": "string|null",
+      "checkpoint_step": "integer",
+      "result_uri": "string|null",
+      "error": "string|null",
+      "est_cpu": "number",
+      "est_mem_gb": "number",
+      "est_duration_s": "integer",
+      "tokens_used": "integer",
+      "cpu_seconds": "number",
+      "created_at": "string",
+      "updated_at": "string",
+      "queued_at": "string|null",
+      "started_at": "string|null",
+      "finished_at": "string|null",
+      "queue_position": "integer|null"
+    },
+    "task_event": {
+      "task_id": "string",
+      "from_state": "string",
+      "to_state": "string",
+      "ts": "string",
+      "reason": "string",
+      "actor": "string"
+    },
+    "task_logs": {
+      "lines": {
+        "type": "array",
+        "items": "string"
+      },
+      "truncated": "boolean",
+      "cursor": "string"
+    },
+    "artifact": {
+      "name": "string",
+      "path": "string",
+      "kind": "string",
+      "size": "integer",
+      "sha256": "string"
+    },
+    "task_artifacts": {
+      "manifest": "object|null",
+      "artifacts": {
+        "type": "array",
+        "items": "artifact"
+      },
+      "result_uri": "string|null"
+    },
+    "queue_position": {
+      "task_id": "string",
+      "state": "string",
+      "position": "integer",
+      "global_position": "integer",
+      "estimated_window_start": "string"
+    },
+    "template": {
+      "id": "string",
+      "scope": "string",
+      "tenant_id": "string|null",
+      "name": "string",
+      "display_name": "string",
+      "task_type": "string",
+      "version": "integer",
+      "params_schema": "object",
+      "defaults": "object",
+      "artifact_schema": "object|null",
+      "checkpoint_unit": "string",
+      "est_cpu": "number",
+      "est_mem_gb": "number",
+      "est_duration_s": "integer",
+      "trust_level": "string",
+      "description": "string",
+      "roles": {
+        "type": "array",
+        "items": "string"
+      },
+      "zero_code": "boolean",
+      "example_params": "object",
+      "artifacts": {
+        "type": "array",
+        "items": "string"
+      },
+      "sensitivity": "string",
+      "is_active": "boolean",
+      "created_by": "string",
+      "created_at": "string"
+    },
+    "headroom": {
+      "ts": "string|null",
+      "margins": "object",
+      "headroom": "number",
+      "window_open": "boolean",
+      "admittable": "boolean",
+      "pool_thresholds": "object"
+    },
+    "tidal_status": {
+      "window": {
+        "open": "boolean",
+        "state": {
+          "enum": [
+            "OPEN",
+            "CLOSED",
+            "DRAINING"
+          ]
+        },
+        "override": "string",
+        "next_transition": "string|null",
+        "drain_start": "string|null",
+        "server_time": "string"
+      },
+      "headroom": "headroom",
+      "summary": {
+        "queued": "integer",
+        "running": "integer",
+        "admitted_today": "integer",
+        "completed_today": "integer"
+      },
+      "quota": {
+        "max_concurrent": "integer",
+        "daily_cpu_hours_used": "number",
+        "daily_cpu_hours_limit": "number",
+        "daily_tokens_used": "integer",
+        "daily_tokens_limit": "integer"
+      }
+    },
+    "throughput_point": {
+      "ts": "string",
+      "queued": "integer",
+      "running": "integer",
+      "completed": "integer"
+    },
+    "usage_daily": {
+      "date": "string",
+      "tenant_id": "string",
+      "task_count": "integer",
+      "succeeded": "integer",
+      "failed": "integer",
+      "success_rate": "number",
+      "tokens_in": "integer",
+      "tokens_out": "integer",
+      "cpu_hours": "number",
+      "cost_estimate": "number"
+    },
+    "usage_top": {
+      "tenant_id": "string",
+      "display_name": "string",
+      "tasks": "integer",
+      "cpu_hours": "number",
+      "tokens": "integer"
+    },
+    "tenant": {
+      "id": "string",
+      "owner_uid": "string",
+      "display_name": "string",
+      "kind": "string",
+      "namespace": "string",
+      "quota": {
+        "max_concurrent": "integer",
+        "daily_cpu_hours": "number",
+        "daily_tokens": "integer",
+        "weight": "number",
+        "storage_gb": "number",
+        "mcp_calls_per_day": "integer",
+        "egress_gb": "number"
+      },
+      "status": "string",
+      "created_at": "string",
+      "org_unit_id": "string|null",
+      "bu": "string|null",
+      "data_domain": "string|null",
+      "sovereignty_profile": "string|null"
+    },
+    "audit": {
+      "seq": "integer",
+      "ts": "string",
+      "tenant_id": "string|null",
+      "actor": "string",
+      "action": "string",
+      "resource_type": "string",
+      "resource_id": "string|null",
+      "payload": "object",
+      "request_id": "string",
+      "ip": "string|null",
+      "prev_hash": "string",
+      "hash": "string"
+    },
+    "settlement": {
+      "id": "string",
+      "tenant_id": "string",
+      "period": "string",
+      "cpu_hours": "number",
+      "tokens": "integer",
+      "task_count": "integer",
+      "amount": "string",
+      "currency": "string",
+      "state": "string",
+      "confirmed_by": "string|null",
+      "settled_at": "string|null",
+      "created_at": "string",
+      "updated_at": "string"
+    },
+    "settlement_event": {
+      "id": "string",
+      "settlement_id": "string",
+      "from_state": "string|null",
+      "to_state": "string",
+      "actor": "string",
+      "ts": "string"
+    },
+    "credential": {
+      "id": "string",
+      "owner_uid": "string",
+      "purpose": "string",
+      "host": "string",
+      "scope": "object",
+      "status": "string",
+      "expires_at": "string|null",
+      "created_at": "string",
+      "last_used_at": "string|null"
+    },
+    "mcp_tool": {
+      "name": "string",
+      "description": "string",
+      "level": {
+        "enum": [
+          "L1",
+          "L2",
+          "L3"
+        ]
+      },
+      "tool_uid": "string",
+      "pinned_status": {
+        "enum": [
+          "ACTIVE",
+          "PENDING",
+          "CHANGED"
+        ]
+      }
+    },
+    "mcp_catalog_connector": {
+      "id": "string",
+      "name": "string",
+      "category": {
+        "enum": [
+          "code",
+          "collaboration",
+          "data",
+          "business",
+          "infrastructure"
+        ]
+      },
+      "protocol": "string",
+      "auth_model": {
+        "enum": [
+          "U1",
+          "U2",
+          "U3",
+          "U4"
+        ]
+      },
+      "mapped_roles": {
+        "type": "array",
+        "items": "string"
+      },
+      "sensitivity": {
+        "enum": [
+          "public",
+          "internal",
+          "confidential"
+        ]
+      },
+      "priority": {
+        "enum": [
+          "P0",
+          "P1",
+          "P2"
+        ]
+      },
+      "description": "string",
+      "tools": {
+        "type": "array",
+        "items": "mcp_tool"
+      }
+    },
+    "mcp_config": {
+      "id": "string",
+      "owner_uid": "string",
+      "connector_id": "string",
+      "credential_id": "string|null",
+      "allowed_tools": {
+        "type": "array",
+        "items": "string"
+      },
+      "defaults": "object",
+      "created_at": "string",
+      "updated_at": "string|null"
+    },
+    "notification_preference": {
+      "uid": "string",
+      "channels": {
+        "type": "array",
+        "items": "string"
+      },
+      "events": {
+        "type": "array",
+        "items": "string"
+      },
+      "im_webhook": "string|null",
+      "email": "string|null"
+    },
+    "scheduling_policy": {
+      "id": "string",
+      "priority_bands": "array",
+      "task_type_defaults": "object",
+      "bu_weights": "object",
+      "volume": "object",
+      "updated_by": "string",
+      "updated_at": "string",
+      "version": "integer"
+    },
+    "live_volume": {
+      "running": "integer",
+      "admitted": "integer",
+      "queue_depth": "integer",
+      "headroom": "number",
+      "available_slots": "integer",
+      "per_tenant_running": "object",
+      "paused": "boolean",
+      "policy_version": "integer"
+    },
+    "pause_state": {
+      "global_paused": "boolean",
+      "paused_tenants": {
+        "type": "array",
+        "items": "string"
+      }
+    },
+    "review_item": {
+      "id": "string",
+      "task_id": "string",
+      "tenant_id": "string",
+      "owner_uid": "string",
+      "title": "string",
+      "task_type": "string",
+      "artifact_uri": "string|null",
+      "diff_summary": "string",
+      "document_preview": "string|null",
+      "ai_self_review": "string",
+      "risk_level": {
+        "enum": [
+          "high",
+          "medium",
+          "low"
+        ]
+      },
+      "review_state": {
+        "enum": [
+          "pending",
+          "adopted",
+          "rejected",
+          "adopted_edited"
+        ]
+      },
+      "created_at": "string",
+      "adopted_at": "string|null"
+    },
+    "review_action": {
+      "task_id": "string",
+      "action": {
+        "enum": [
+          "adopt",
+          "reject",
+          "adopt_with_edits"
+        ]
+      },
+      "review_state": {
+        "enum": [
+          "pending",
+          "adopted",
+          "rejected",
+          "adopted_edited"
+        ]
+      },
+      "adopted_at": "string|null"
+    },
+    "feedback_record": {
+      "id": "string",
+      "owner_uid": "string",
+      "task_id": "string",
+      "time_saved_hours": "number",
+      "quality_rating": "integer",
+      "usefulness": "integer",
+      "suggestions": "string",
+      "created_at": "string"
+    },
+    "adoption_trend_point": {
+      "date": "string",
+      "adoption_rate": "number",
+      "adopted": "integer",
+      "rejected": "integer"
+    },
+    "adoption_metrics": {
+      "period": "string",
+      "adopted": "integer",
+      "rejected": "integer",
+      "adoption_rate": "number",
+      "trend": {
+        "type": "array",
+        "items": "adoption_trend_point"
+      },
+      "delivered": "integer",
+      "delivery_adoption_rate": "number"
+    },
+    "value_metrics": {
+      "period": "string",
+      "time_saved_hours": "number",
+      "task_count": "integer",
+      "quality_avg": "number",
+      "usefulness_avg": "number",
+      "feedback_count": "integer",
+      "adopted_task_count": "integer",
+      "adopted_hours_saved": "number",
+      "candidate_hours_saved": "number"
+    },
+    "department_showback": {
+      "department": "string",
+      "tenant_count": "integer",
+      "task_count": "integer",
+      "adopted": "integer",
+      "adoption_rate": "number",
+      "time_saved_hours": "number",
+      "quality_avg": "number"
+    },
+    "showback_metrics": {
+      "period": "string",
+      "departments": {
+        "type": "array",
+        "items": "department_showback"
+      },
+      "trend": {
+        "type": "array",
+        "items": "adoption_trend_point"
+      }
+    },
+    "subscription": {
+      "id": "string",
+      "tenant_id": "string",
+      "owner_uid": "string",
+      "workflow_id": "string",
+      "title": "string",
+      "task_type": "string",
+      "cron": "string",
+      "timezone": "string",
+      "params": "object",
+      "enabled": "boolean",
+      "next_run_at": "string|null",
+      "last_run_at": "string|null",
+      "last_task_id": "string|null",
+      "last_error": "string|null",
+      "run_count": "integer",
+      "failure_count": "integer",
+      "created_at": "string",
+      "updated_at": "string"
+    },
+    "workflow_catalog_entry": {
+      "id": "string",
+      "title": "string",
+      "task_type": "string",
+      "clearance": {
+        "enum": [
+          "L1",
+          "L2",
+          "L3",
+          "L4"
+        ]
+      },
+      "version": "integer",
+      "step_count": "integer",
+      "domain_cell": "string|null",
+      "window": "string|null",
+      "distribution_kinds": {
+        "type": "array",
+        "items": "string"
+      },
+      "params_schema": "object",
+      "example_params": "object"
+    },
+    "task_approval": {
+      "approval_id": "string",
+      "task_id": "string",
+      "action": "string",
+      "args_hash": "string",
+      "policy": "string",
+      "note": "string",
+      "required": "integer",
+      "state": {
+        "enum": [
+          "pending",
+          "approved",
+          "rejected"
+        ]
+      },
+      "approvers": {
+        "type": "array",
+        "items": "string"
+      },
+      "approved_by": {
+        "type": "array",
+        "items": "string"
+      },
+      "signed_by_me": "boolean",
+      "can_sign": "boolean",
+      "expires_at": "string",
+      "created_at": "string"
+    },
+    "distribution_record": {
+      "id": "string",
+      "task_id": "string",
+      "owner_uid": "string",
+      "target": "object",
+      "state": {
+        "enum": [
+          "pending",
+          "distributing",
+          "delivered",
+          "failed",
+          "conflict_mr"
+        ]
+      },
+      "attempts": "integer",
+      "result_ref": "string|null",
+      "error": "string|null",
+      "created_at": "string",
+      "updated_at": "string"
+    }
+  },
+  "endpoints": {
+    "auth.dev_login": {
+      "data": {
+        "access_token": "string",
+        "refresh_token": "string",
+        "token_type": "string",
+        "expires_in": "integer",
+        "user": "session_user"
+      }
+    },
+    "auth.refresh": {
+      "data": {
+        "access_token": "string",
+        "refresh_token": "string",
+        "token_type": "string",
+        "expires_in": "integer",
+        "user": "session_user"
+      }
+    },
+    "auth.me": {
+      "data": "session_user"
+    },
+    "auth.logout": {
+      "data": {
+        "logged_out": "boolean"
+      }
+    },
+    "auth.pat_create": {
+      "data": {
+        "token": "string",
+        "pat": "pat"
+      }
+    },
+    "auth.pat_list": {
+      "data": {
+        "type": "array",
+        "items": "pat"
+      }
+    },
+    "tasks.list": {
+      "data": {
+        "type": "array",
+        "items": "task"
+      },
+      "paginated": true
+    },
+    "tasks.create": {
+      "data": "task"
+    },
+    "tasks.get": {
+      "data": "task"
+    },
+    "tasks.cancel": {
+      "data": {
+        "task_id": "string",
+        "state": "string",
+        "already_cancelled": "boolean",
+        "cancelled_at": "string|null"
+      }
+    },
+    "tasks.events": {
+      "data": {
+        "type": "array",
+        "items": "task_event"
+      }
+    },
+    "tasks.logs": {
+      "data": "task_logs"
+    },
+    "tasks.artifacts": {
+      "data": "task_artifacts"
+    },
+    "tasks.sign": {
+      "data": {
+        "url": "string"
+      }
+    },
+    "uploads.create": {
+      "data": {
+        "uri": "string"
+      }
+    },
+    "queue.position": {
+      "data": "queue_position"
+    },
+    "templates.list": {
+      "data": {
+        "type": "array",
+        "items": "template"
+      },
+      "paginated": true
+    },
+    "tidal.status": {
+      "data": "tidal_status"
+    },
+    "tidal.headroom": {
+      "data": "headroom"
+    },
+    "tidal.metrics": {
+      "data": {
+        "type": "array",
+        "items": "throughput_point"
+      }
+    },
+    "usage.daily": {
+      "data": {
+        "type": "array",
+        "items": "usage_daily"
+      },
+      "paginated": true
+    },
+    "usage.top": {
+      "data": {
+        "type": "array",
+        "items": "usage_top"
+      }
+    },
+    "tenants.list": {
+      "data": {
+        "type": "array",
+        "items": "tenant"
+      },
+      "paginated": true
+    },
+    "tenants.patch_quota": {
+      "data": "tenant"
+    },
+    "audit.list": {
+      "data": {
+        "type": "array",
+        "items": "audit"
+      },
+      "paginated": true
+    },
+    "settlements.list": {
+      "data": {
+        "type": "array",
+        "items": "settlement"
+      },
+      "paginated": true
+    },
+    "settlements.generate": {
+      "data": "settlement"
+    },
+    "settlements.events": {
+      "data": {
+        "type": "array",
+        "items": "settlement_event"
+      }
+    },
+    "credentials.list": {
+      "data": {
+        "type": "array",
+        "items": "credential"
+      }
+    },
+    "credentials.create": {
+      "data": "credential"
+    },
+    "credentials.delete": {
+      "data": {
+        "id": "string",
+        "status": "string"
+      }
+    },
+    "notifications.get": {
+      "data": "notification_preference"
+    },
+    "notifications.put": {
+      "data": "notification_preference"
+    },
+    "mcp.catalog": {
+      "data": {
+        "type": "array",
+        "items": "mcp_catalog_connector"
+      },
+      "paginated": true
+    },
+    "mcp.config_create": {
+      "data": "mcp_config"
+    },
+    "mcp.config_list": {
+      "data": {
+        "type": "array",
+        "items": "mcp_config"
+      }
+    },
+    "mcp.config_update": {
+      "data": "mcp_config"
+    },
+    "mcp.config_delete": {
+      "data": {
+        "id": "string",
+        "deleted": "boolean"
+      }
+    },
+    "scheduling.policy_get": {
+      "data": "scheduling_policy"
+    },
+    "scheduling.policy_put": {
+      "data": "scheduling_policy"
+    },
+    "scheduling.live": {
+      "data": "live_volume"
+    },
+    "scheduling.pause": {
+      "data": "pause_state"
+    },
+    "scheduling.resume": {
+      "data": "pause_state"
+    },
+    "review.queue": {
+      "data": {
+        "type": "array",
+        "items": "review_item"
+      },
+      "paginated": true
+    },
+    "review.detail": {
+      "data": "review_item"
+    },
+    "review.adopt": {
+      "data": "review_action"
+    },
+    "review.reject": {
+      "data": "review_action"
+    },
+    "review.adopt_edits": {
+      "data": "review_action"
+    },
+    "feedback.create": {
+      "data": "feedback_record"
+    },
+    "feedback.get": {
+      "data": "feedback_record"
+    },
+    "metrics.adoption": {
+      "data": "adoption_metrics"
+    },
+    "metrics.value": {
+      "data": "value_metrics"
+    },
+    "metrics.showback": {
+      "data": "showback_metrics"
+    },
+    "subscriptions.presets": {
+      "data": {
+        "type": "array",
+        "items": "object"
+      }
+    },
+    "subscriptions.create": {
+      "data": "subscription"
+    },
+    "subscriptions.list": {
+      "data": {
+        "type": "array",
+        "items": "subscription"
+      }
+    },
+    "subscriptions.get": {
+      "data": "subscription"
+    },
+    "subscriptions.update": {
+      "data": "subscription"
+    },
+    "subscriptions.delete": {
+      "data": {
+        "id": "string",
+        "deleted": "boolean"
+      }
+    },
+    "subscriptions.trigger": {
+      "data": {
+        "subscription_id": "string",
+        "task_id": "string"
+      }
+    },
+    "workflows.list": {
+      "data": {
+        "type": "array",
+        "items": "workflow_catalog_entry"
+      },
+      "paginated": true
+    },
+    "workflows.get": {
+      "data": "workflow_catalog_entry"
+    },
+    "approvals.list": {
+      "data": {
+        "type": "array",
+        "items": "task_approval"
+      }
+    },
+    "approvals.approve": {
+      "data": "task_approval"
+    },
+    "approvals.reject": {
+      "data": "task_approval"
+    },
+    "distributions.list": {
+      "data": {
+        "type": "array",
+        "items": "distribution_record"
+      }
+    },
+    "distributions.retry": {
+      "data": "distribution_record"
+    },
+    "distributions.isolation": {
+      "data": {
+        "type": "array",
+        "items": "object"
+      },
+      "paginated": true
+    }
+  }
+}

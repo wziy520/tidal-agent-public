@@ -1,0 +1,166 @@
+id: US-325
+title: FTO 侵权比对与风险分级
+task_type: review
+domain_cell: rnd
+priority: P2
+clearance: L4
+window: rnd-default
+version: 1
+checkpoint: step-level(per_product)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - rnd
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    feature_table_uri:
+      type: string
+      format: uri
+    target_markets:
+      type: array
+      items:
+        type: string
+    patent_scope:
+      type: string
+      enum:
+      - internal
+      - internal_plus_metadata
+    legal_status_check:
+      type: boolean
+      default: true
+  required:
+  - project_space
+  - domain_cell
+  - feature_table_uri
+  - target_markets
+  - patent_scope
+  additionalProperties: false
+context_refs:
+- snapshot:${feature_table_uri}
+- mcp:patent#search_internal
+- mcp:patent#get_metadata
+- mcp:plm#get_product
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - features
+  - patents
+  - product
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+    no_egress: true
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - fto-report.xlsx
+  - risk-memo.md
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: fto_analysis
+  fan_out: features
+  inputs:
+    features: s1.features
+    patents: s1.patents
+    markets: ${target_markets}
+    legal: ${legal_status_check}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - risk-narrative.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - risk-memo.md
+    prompt: 标注需专利律师与法务复核，不用于对外答复
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - fto-report.xlsx
+    - risk-memo.md
+    - risk-narrative.md
+- id: s5
+  depends_on:
+  - s4
+  outputs:
+  - approval_record
+  checkpoint: true
+  retry: 2
+  type: approval_gate
+  inputs:
+    policy: four_eyes
+    approvers:
+    - role:domain-owner
+    - role:security-officer
+    action: US-325-release
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+  - email

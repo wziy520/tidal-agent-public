@@ -1,0 +1,363 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.13"
+  HELM_VERSION: "v3.16.1"
+  KUBECTL_VERSION: "v1.31.0"
+  PROMETHEUS_VERSION: "2.55.1"
+  # Registry placeholders. Set repository variables HARBOR_HOST /
+  # HARBOR_PROJECT and secrets HARBOR_USERNAME / HARBOR_PASSWORD to publish.
+  REGISTRY: ${{ vars.HARBOR_HOST || 'harbor.example.internal' }}/${{ vars.HARBOR_PROJECT || 'tidal' }}
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - name: Install ruff
+        # Pinned to the version in platform/.venv; 0.6.9 raised UP038 on code
+        # that current ruff accepts, so local and CI disagreed.
+        run: python -m pip install ruff==0.17.6
+      - name: Ruff
+        run: ruff check .
+      - name: Shell syntax (DR drills)
+        run: |
+          for script in scripts/dr/lib/common.sh scripts/dr/pg_failover_drill.sh scripts/dr/pg_pitr_drill.sh; do
+            bash -n "$script"
+          done
+      - name: Shellcheck (DR drills)
+        run: shellcheck -S warning scripts/dr/lib/common.sh scripts/dr/pg_failover_drill.sh scripts/dr/pg_pitr_drill.sh
+
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: tidal
+          POSTGRES_DB: tidal
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      TIDAL_TEST_PG_DSN: postgresql+asyncpg://postgres:tidal@localhost:5432/tidal
+      TIDAL_TEST_REDIS_URL: redis://localhost:6379/0
+      NO_PROXY: localhost,127.0.0.1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - uses: azure/setup-helm@v4
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - uses: azure/setup-kubectl@v4
+        with:
+          version: ${{ env.KUBECTL_VERSION }}
+      - name: Install promtool
+        run: |
+          curl -fsSL "https://github.com/prometheus/prometheus/releases/download/v${PROMETHEUS_VERSION}/prometheus-${PROMETHEUS_VERSION}.linux-amd64.tar.gz" \
+            | tar -xz -C /tmp
+          echo "/tmp/prometheus-${PROMETHEUS_VERSION}.linux-amd64" >> "$GITHUB_PATH"
+      - name: Install platform + test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e platform
+          python -m pip install pytest pytest-asyncio pytest-cov fakeredis aiosqlite lupa pyyaml jsonschema
+      - name: Platform tests (unit + real PG/Redis integration)
+        run: cd platform && python -m pytest tests -p no:warnings
+      - name: Gateway coverage gate (>=85%)
+        # Covers the two gateway services plus the runner's Kubernetes gateway
+        # adapter (53% before iteration 5; review D8).
+        run: |
+          cd platform
+          python -m coverage run \
+            --source=services/modelgateway,services/mcpgateway,services.runner.gateway \
+            -m pytest tests/unit/modelgateway tests/unit/mcpgateway \
+              tests/unit/runner/test_gateway_ops.py tests/unit/runner/test_gateway_config.py \
+            -q -p no:warnings
+          python -m coverage report --fail-under=85
+      - name: Alembic migration graph and upgrade
+        run: |
+          cd platform
+          python -m alembic heads
+          python -m alembic upgrade heads
+      - name: Deployment, Helm, loadgen and DR tests
+        run: python -m pytest deploy/tests -p no:warnings
+
+  helm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - uses: azure/setup-kubectl@v4
+        with:
+          version: ${{ env.KUBECTL_VERSION }}
+      - name: helm lint
+        run: helm lint deploy/helm/tidal-agent
+      - name: helm template (default + airgap)
+        run: |
+          helm template tidal-agent deploy/helm/tidal-agent --namespace tidal-system \
+            --kube-version 1.30.0 > /tmp/default.yaml
+          helm template tidal-agent deploy/helm/tidal-agent --namespace tidal-system \
+            --kube-version 1.30.0 -f deploy/helm/tidal-agent/values-airgap-a.yaml > /tmp/airgap.yaml
+      - name: kustomize overlays
+        run: |
+          for overlay in base overlays/dev overlays/staging overlays/prod; do
+            kubectl kustomize "deploy/kustomize/${overlay}" > /dev/null
+          done
+      - name: compose config
+        run: docker compose -f deploy/compose/docker-compose.yml config --format json > /dev/null
+
+  build:
+    runs-on: ubuntu-latest
+    needs: [lint]
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - apiserver
+          - scheduler
+          - runner
+          - watchdog
+          - model-gateway
+          - mcp-gateway
+          - policy
+          - egress-gateway
+          - notifier
+          - distributor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build service image (${{ matrix.service }})
+        uses: docker/build-push-action@v6
+        with:
+          # Root context: the image bundles agent-runtime/workflows (Spec 13).
+          context: .
+          file: deploy/docker/Dockerfile
+          target: ${{ matrix.service }}
+          push: false
+          load: true
+          tags: tidal-agent/${{ matrix.service }}:ci
+          cache-from: type=gha,scope=platform-base
+          cache-to: type=gha,mode=max,scope=platform-base
+      - name: Import smoke test
+        run: docker run --rm --entrypoint python "tidal-agent/${{ matrix.service }}:ci" -c "import services"
+
+  build-agent-runtime:
+    runs-on: ubuntu-latest
+    needs: [lint]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build agent-runtime
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: agent-runtime/Dockerfile
+          push: false
+          load: true
+          tags: tidal-agent/agent-runtime:ci
+          cache-from: type=gha,scope=agent-runtime
+          cache-to: type=gha,mode=max,scope=agent-runtime
+      - name: Import smoke test
+        run: docker run --rm --entrypoint python tidal-agent/agent-runtime:ci -c "import tidal_runtime.main"
+
+  build-console:
+    runs-on: ubuntu-latest
+    needs: [lint]
+    env:
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: console/package-lock.json
+      - name: Install console dependencies
+        working-directory: console
+        run: npm ci
+      - name: Console tests (vitest)
+        working-directory: console
+        run: npm test
+      - name: Console build (tsc -b + vite build)
+        working-directory: console
+        run: npm run build
+      - name: Console typecheck (tsc --noEmit)
+        working-directory: console
+        run: npm run typecheck
+      - uses: docker/setup-buildx-action@v3
+      - name: Build console image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/docker/Dockerfile.console
+          push: false
+          load: true
+          tags: tidal-agent/console:ci
+          cache-from: type=gha,scope=console
+          cache-to: type=gha,mode=max,scope=console
+
+  loadgen-smoke:
+    runs-on: ubuntu-latest
+    needs: [lint]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - name: Install platform + test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e platform
+          python -m pip install pytest pytest-asyncio pyyaml
+      - name: Fake-mode smoke (1% of the 10k scenario)
+        run: |
+          PYTHONPATH=scripts:platform python -m loadgen.cli \
+            --mode fake --scenario 10k-steady --scale 0.01 --seed 11 \
+            --report-dir artifacts/loadgen
+          grep -q '"result": "PASS"' artifacts/loadgen/*.json
+      - name: 20k fake-first soak
+        run: PYTHONPATH=scripts:platform python -m pytest deploy/tests/test_loadgen_sim.py -m slow -p no:warnings
+      - uses: actions/upload-artifact@v4
+        with:
+          name: loadgen-smoke-report
+          path: artifacts/loadgen
+
+  security:
+    runs-on: ubuntu-latest
+    needs: [lint]
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - name: pip-audit (advisory)
+        run: |
+          python -m pip install --upgrade pip pip-audit
+          python -m pip install -e platform
+          pip-audit --skip-editable
+      - name: Trivy filesystem scan (advisory)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "0"
+
+  publish:
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      vars.HARBOR_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    needs: [build, build-agent-runtime, build-console]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: agent-runtime
+            context: .
+            file: agent-runtime/Dockerfile
+            target: runtime
+          - name: console
+            context: .
+            file: deploy/docker/Dockerfile.console
+            target: runtime
+          - name: apiserver
+            context: .
+            file: deploy/docker/Dockerfile
+            target: apiserver
+          - name: scheduler
+            context: .
+            file: deploy/docker/Dockerfile
+            target: scheduler
+          - name: runner
+            context: .
+            file: deploy/docker/Dockerfile
+            target: runner
+          - name: watchdog
+            context: .
+            file: deploy/docker/Dockerfile
+            target: watchdog
+          - name: model-gateway
+            context: .
+            file: deploy/docker/Dockerfile
+            target: model-gateway
+          - name: mcp-gateway
+            context: .
+            file: deploy/docker/Dockerfile
+            target: mcp-gateway
+          - name: policy
+            context: .
+            file: deploy/docker/Dockerfile
+            target: policy
+          - name: egress-gateway
+            context: .
+            file: deploy/docker/Dockerfile
+            target: egress-gateway
+          - name: notifier
+            context: .
+            file: deploy/docker/Dockerfile
+            target: notifier
+          - name: distributor
+            context: .
+            file: deploy/docker/Dockerfile
+            target: distributor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ vars.HARBOR_HOST || 'harbor.example.internal' }}
+          username: ${{ secrets.HARBOR_USERNAME }}
+          password: ${{ secrets.HARBOR_PASSWORD }}
+      - name: Build and push (${{ matrix.name }})
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          target: ${{ matrix.target }}
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ matrix.name }}:${{ github.sha }}
+            ${{ env.REGISTRY }}/${{ matrix.name }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

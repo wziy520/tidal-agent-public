@@ -1,0 +1,59 @@
+# E2-T8: airgap supply chain admission.  cosign runs in key mode because an
+# airgapped cluster cannot reach Fulcio or Rekor; the enterprise public key is
+# preloaded and rotated out-of-band.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: tidal-verify-images
+  annotations:
+    policies.kyverno.io/title: Verify Tidal images with cosign key mode
+    policies.kyverno.io/category: Supply Chain
+    policies.kyverno.io/severity: critical
+spec:
+  validationFailureAction: Enforce
+  background: false
+  webhookTimeoutSeconds: 30
+  rules:
+    - name: verify-tidal-images
+      match:
+        any:
+          - resources:
+              kinds: ["Pod"]
+              namespaces: ["tidal-system", "tidal-*"]
+      verifyImages:
+        - imageReferences:
+            - "registry.internal/tidal/*"
+            - "registry.internal/tidal/**"
+          mutateDigest: true
+          verifyDigest: true
+          required: true
+          attestations:
+            - type: https://slsa.dev/provenance/v1
+              attestors:
+                - entries:
+                    - keys:
+                        publicKeys: |-
+                          -----BEGIN PUBLIC KEY-----
+                          MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEtidalAirgapSupplyChain
+                          PublicKeyPlaceholderRotatedBySecurityTeam0000000000000000
+                          -----END PUBLIC KEY-----
+              conditions:
+                - all:
+                    - key: "{{ buildType }}"
+                      operator: Equals
+                      value: "internal-buildkit"
+        - imageReferences:
+            - "registry.internal/tidal/agent-runtime*"
+          mutateDigest: true
+          verifyDigest: true
+          required: true
+          attestations:
+            - type: https://spdx.dev/Document
+              attestors:
+                - entries:
+                    - keys:
+                        publicKeys: |-
+                          -----BEGIN PUBLIC KEY-----
+                          MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEtidalAirgapSupplyChain
+                          PublicKeyPlaceholderRotatedBySecurityTeam0000000000000000
+                          -----END PUBLIC KEY-----

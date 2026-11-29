@@ -1,0 +1,174 @@
+id: US-313
+title: 路试/HIL 失效日志聚类
+task_type: data
+domain_cell: rnd
+priority: P1
+clearance: L3
+window: rnd-default
+version: 1
+checkpoint: step-level(per_day|per_model)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - rnd
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    road_log_uri:
+      type: string
+      format: uri
+    hil_records_uri:
+      type: string
+      format: uri
+    time_window:
+      type: object
+      properties:
+        start:
+          type: string
+          format: date
+        end:
+          type: string
+          format: date
+      required:
+      - start
+      - end
+    cluster_params:
+      type: object
+    geo_generalize_level:
+      type: string
+      enum:
+      - city
+      - province
+      default: city
+  required:
+  - project_space
+  - domain_cell
+  - road_log_uri
+  - hil_records_uri
+  - time_window
+  - cluster_params
+  additionalProperties: true
+context_refs:
+- snapshot:${road_log_uri}
+- snapshot:${hil_records_uri}
+- mcp:testdata#query
+- mcp:qms#get_incident
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - logs
+  - hil
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+    geo_generalize: ${geo_generalize_level}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - failure-clusters.json
+  - representative.json
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: event_log_cluster
+  inputs:
+    profile: road_hil
+    logs: s1.logs
+    hil: s1.hil
+    params: ${cluster_params}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - failure-clusters.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - failure-clusters.json
+    summary_only: true
+    prompt: Top15 失效模式含复现率/工况/ECU；相似不同根因给区分特征
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - failure-clusters.json
+    - failure-clusters.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+- kind: file_sync
+  path_prefix: u/US-313
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - task.preempted
+  channels:
+  - im
+  - inapp

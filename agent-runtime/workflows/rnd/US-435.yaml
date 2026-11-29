@@ -1,0 +1,91 @@
+id: US-435
+title: flaky 用例归因
+task_type: data
+priority: P1
+params_schema:
+  results_window_days:
+    type: int
+    default: 7
+    le: 30
+  suite_refs:
+    type: list[str]
+    max: 100
+  flake_threshold:
+    type: float
+    default: 0.05
+context_refs:
+- mcp://M-12/testmgmt/results?days=${results_window_days}&suites=${suite_refs}
+- mcp://M-02/ci/logs?days=${results_window_days}&tail=500
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - result_rows
+  - log_refs
+  retry: 2
+  ckpt: false
+  in:
+    results_window_days: ${results_window_days}
+    suite_refs: ${suite_refs}
+- id: s2
+  type: flaky_triage
+  uses: domain.flaky_triage
+  out:
+  - flaky_jsonl
+  - attribution_jsonl
+  retry: 1
+  ckpt: per day
+  needs:
+  - s1
+  in:
+    result_rows: ${result_rows}
+    log_refs: ${log_refs}
+    flake_threshold: ${flake_threshold}
+- id: s3
+  type: llm_infer
+  uses: common.llm_infer
+  needs:
+  - s2
+  out:
+  - triage_report_md
+  retry: 2
+  ckpt: true
+  in:
+    attribution_jsonl: ${attribution_jsonl}
+    prompt: 基于上游输入生成 triage_report_md；仅引用给定材料，禁止臆造数据。
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    flaky_jsonl: ${flaky_jsonl}
+    triage_report_md: ${triage_report_md}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L2
+domains:
+- software
+- verification
+checkpoint: 按天分片检查点；真实断言错误不得建议隔离

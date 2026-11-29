@@ -1,0 +1,171 @@
+id: US-303
+title: 跨车型分支差异矩阵
+task_type: review
+domain_cell: rnd
+priority: P0
+clearance: L3
+window: rnd-default
+version: 1
+checkpoint: step-level(per_model)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - rnd
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    branches:
+      type: array
+      items:
+        type: string
+      minItems: 2
+      maxItems: 8
+    interface_baseline_ref:
+      type: string
+    dimensions:
+      type: array
+      items:
+        type: string
+        enum:
+        - interface_sig
+        - resource_key
+        - config_item
+      default:
+      - interface_sig
+      - config_item
+    diff_mode:
+      type: string
+      enum:
+      - semantic
+      - textual
+      default: semantic
+    safety_review_flag:
+      type: boolean
+      default: true
+  required:
+  - project_space
+  - domain_cell
+  - branches
+  - interface_baseline_ref
+  additionalProperties: true
+context_refs:
+- snapshot:s3://${project_space}/input/branches.tar.zst
+- mcp:gitlab#get_file
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - workdir
+  - baseline
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - impact-matrix.csv
+  - per-model-summary.json
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: branch_diff_matrix
+  fan_out: branches
+  inputs:
+    workdir: s1.workdir
+    baseline: s1.baseline
+    dimensions: ${dimensions}
+    mode: ${diff_mode}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - impact-summary.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - per-model-summary.json
+    prompt: 标注需功能安全复核的车型，禁止建议自动合并
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - impact-matrix.csv
+    - impact-summary.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+- kind: file_sync
+  path_prefix: u/US-303
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - task.preempted
+  channels:
+  - im
+  - inapp

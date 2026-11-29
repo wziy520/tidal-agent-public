@@ -1,0 +1,160 @@
+id: US-341
+title: 备件需求预测与工装寿命评估
+task_type: data
+domain_cell: mfg
+priority: P1
+clearance: L2
+window: mfg-lowpeak
+version: 1
+checkpoint: step-level(per_factory)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - mfg
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    spare_consumption_ref:
+      type: string
+    inventory_ref:
+      type: string
+    tooling_ledger_ref:
+      type: string
+    horizon_months:
+      type: integer
+      minimum: 1
+      maximum: 12
+      default: 3
+    auto_purchase:
+      type: boolean
+      default: false
+  required:
+  - project_space
+  - domain_cell
+  - spare_consumption_ref
+  - inventory_ref
+  - tooling_ledger_ref
+  additionalProperties: true
+context_refs:
+- mcp:eam#get_spares
+- mcp:wms#get_inventory
+- mcp:mes#get_tooling
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - consumption
+  - inventory
+  - tooling
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - spare-forecast.xlsx
+  - tooling-life.md
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: spare_forecast
+  fan_out: factories
+  inputs:
+    consumption: s1.consumption
+    inventory: s1.inventory
+    tooling: s1.tooling
+    horizon: ${horizon_months}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - forecast-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - spare-forecast.xlsx
+    - tooling-life.md
+    prompt: 高/中/低风险与建议量；工装更换窗口与停产影响；不自动下采购单
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - spare-forecast.xlsx
+    - tooling-life.md
+    - forecast-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+- kind: file_sync
+  path_prefix: u/US-341
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

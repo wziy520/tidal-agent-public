@@ -1,0 +1,99 @@
+id: US-426
+title: 低功耗模式时序验证脚本
+task_type: code_dev
+priority: P2
+params_schema:
+  power_spec_uri:
+    type: s3_uri
+  gpio_timing_uri:
+    type: s3_uri
+  modes:
+    type: list[enum]
+    min: 1
+    max: 8
+  bench_ref:
+    type: mcp_ref
+context_refs:
+- mcp://M-19/test-data/power-benches?ref=${bench_ref}
+- mcp://M-03/artifacts/board-specs?uri=${power_spec_uri}
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - power_spec
+  - gpio_def
+  - bench_state
+  retry: 2
+  ckpt: false
+  in:
+    power_spec_uri: ${power_spec_uri}
+    gpio_timing_uri: ${gpio_timing_uri}
+    bench_ref: ${bench_ref}
+- id: s2
+  type: power_timing_verify
+  uses: domain.power_timing_verify
+  out:
+  - test_scripts
+  retry: 1
+  ckpt: per mode
+  needs:
+  - s1
+  in:
+    power_spec: ${power_spec}
+    gpio_def: ${gpio_def}
+    modes: ${modes}
+- id: s3
+  type: code_run
+  uses: common.code_run
+  needs:
+  - s2
+  out:
+  - timing_json
+  - waveform_refs
+  retry: 1
+  ckpt: true
+  in:
+    test_scripts: ${test_scripts}
+    bench_state: ${bench_state}
+    command:
+    - python
+    - -m
+    - tidal_tools.power_timing
+    timeout_s: 600
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    test_scripts: ${test_scripts}
+    timing_json: ${timing_json}
+    waveform_refs: ${waveform_refs}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+- git_push
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L2
+domains:
+- firmware
+checkpoint: 按模式检查点；测试台不可用为可重试错误并保留已生成脚本

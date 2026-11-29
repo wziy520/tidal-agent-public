@@ -1,0 +1,71 @@
+{{- $worm := .Values.worm | default dict }}
+{{- if ($worm.enabled | default false) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tidal-worm-config
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" "tidal-worm-config") | nindent 4 }}
+data:
+  bucket-policy.json: |
+    {
+      "version": "1",
+      "bucket": {{ $worm.bucket | default "tidal-audit-worm" | quote }},
+      "objectLock": {
+        "enabled": true,
+        "mode": "COMPLIANCE",
+        "retentionDays": {{ $worm.retentionDays | default 1095 }},
+        "retainUntil": "3y",
+        "deleteAllowed": false,
+        "overwriteAllowed": false
+      },
+      "versioning": {"enabled": true}
+    }
+  init.sh: |
+    #!/bin/sh
+    set -eu
+    mc alias set local "$MINIO_ENDPOINT" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD"
+    mc mb --with-lock --ignore-existing "local/{{ $worm.bucket | default "tidal-audit-worm" }}"
+    mc retention set --default COMPLIANCE "{{ $worm.retentionDays | default 1095 }}d" \
+      "local/{{ $worm.bucket | default "tidal-audit-worm" }}"
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: tidal-worm-init
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" "tidal-worm-init") | nindent 4 }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tidal-worm-init
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: init-worm
+          image: {{ $worm.mcImage | default "registry.internal/tidal/mc:RELEASE.2026-01-01" | quote }}
+          command: ["/bin/sh", "/scripts/init.sh"]
+          env:
+            - name: MINIO_ENDPOINT
+              value: {{ $worm.endpoint | default (printf "http://tidal-minio.%s.svc:9000" .Values.namespace) | quote }}
+            - name: MINIO_ROOT_USER
+              valueFrom:
+                secretKeyRef: {name: {{ .Values.secrets.existingSecret | quote }}, key: {{ $worm.accessKeySecretKey | default "minio-root-user" }}}
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: {{ .Values.secrets.existingSecret | quote }}, key: {{ $worm.secretKeySecretKey | default "minio-root-password" }}}
+          volumeMounts:
+            - {name: scripts, mountPath: /scripts}
+      volumes:
+        - name: scripts
+          configMap:
+            name: tidal-worm-config
+            defaultMode: 0555
+{{- end }}

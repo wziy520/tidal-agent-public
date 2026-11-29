@@ -1,0 +1,3 @@
+{{- if .Values.mcpGateway.enabled }}
+{{- include "tidal.deployment" (dict "root" $ "name" "tidal-mcp-gateway" "svc" .Values.mcpGateway "image" .Values.images.mcpGateway "port" 8005) }}
+{{- end }}

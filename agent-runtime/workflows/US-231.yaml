@@ -1,0 +1,112 @@
+id: US-231
+title: 竞品与舆情周报聚合
+task_type: doc
+domain_cell: periodic
+priority: P1
+clearance: L2
+window: periodic-window
+version: 2
+checkpoint: step-level(per_run)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+    domain_cell:
+      type: string
+    rules:
+      type: array
+      items:
+        type: string
+    doc_kind:
+      type: string
+    scope:
+      type: string
+    competitor_ids:
+      type: array
+      items:
+        type: string
+  additionalProperties: true
+context_refs:
+- mcp:news#weekly_digest
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - news-digest.json
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - competitor-feed.json
+  checkpoint: true
+  retry: 2
+  type: data_query
+  inputs:
+    sql: SELECT brand, source, title, url, published_at, sentiment FROM market.competitor_feed WHERE published_at >= date_trunc('week', current_date) ORDER BY published_at DESC
+    max_rows: 2000
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - opinion-feed.json
+  checkpoint: true
+  retry: 2
+  type: data_query
+  inputs:
+    sql: SELECT source, keyword, volume, sentiment FROM market.opinion_feed WHERE captured_at >= date_trunc('week', current_date) ORDER BY volume DESC
+    max_rows: 2000
+- id: s4
+  depends_on:
+  - s1
+  - s2
+  - s3
+  outputs:
+  - competitor-weekly.md
+  - source-index.json
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    prompt: 聚合本周 ${s2.row_count} 条竞品动态与 ${s3.row_count} 条舆情信号，去重后输出竞品与舆情周报草稿，逐条标注来源链接与可信度，不得臆造未提供的事实。
+    artifacts:
+    - news-digest.json
+    - competitor-feed.json
+    - opinion-feed.json
+    temperature: 0.2
+- id: s5
+  depends_on:
+  - s4
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - competitor-weekly.md
+    - source-index.json
+- id: s6
+  depends_on:
+  - s5
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+- kind: file_sync
+  path_prefix: periodic/US-231
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

@@ -1,0 +1,163 @@
+id: US-358
+title: 薪酬带宽与调薪测算底稿
+task_type: data
+domain_cell: corp
+priority: P1
+clearance: L3
+window: corp-window
+version: 1
+checkpoint: step-level(per_bu)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - corp
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    comp_data_scope:
+      type: string
+    grades:
+      type: array
+      items:
+        type: string
+    regions:
+      type: array
+      items:
+        type: string
+    market_benchmark_ref:
+      type: string
+    k_anonymity_min:
+      type: integer
+      minimum: 5
+      default: 5
+    output_individual_detail:
+      type: boolean
+      default: false
+  required:
+  - project_space
+  - domain_cell
+  - comp_data_scope
+  - grades
+  - regions
+  - market_benchmark_ref
+  additionalProperties: true
+context_refs:
+- mcp:hr#get_comp_band
+- mcp:erp#get_cost_center
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - comp
+  - benchmark
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+    pseudonymize: true
+    isolated_tenant: true
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - comp-band.xlsx
+  - anomaly.json
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: comp_band_analysis
+  fan_out: grades
+  inputs:
+    comp: s1.comp
+    benchmark: s1.benchmark
+    regions: ${regions}
+    k_min: ${k_anonymity_min}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - comp-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - comp-band.xlsx
+    summary_only: true
+    prompt: 只输出聚合与脱敏分位；倒挂给人数与岗位不输出姓名；样本<5 拒绝输出
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - comp-band.xlsx
+    - comp-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

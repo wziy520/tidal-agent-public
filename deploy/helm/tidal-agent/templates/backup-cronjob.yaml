@@ -1,0 +1,77 @@
+{{- if and .Values.backup.enabled .Values.postgresql.ha.enabled }}
+{{- $cluster := .Values.postgresql.ha.clusterName }}
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: {{ $cluster }}-daily
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" "tidal-pg-daily") | nindent 4 }}
+    tidal.io/role: backup
+  annotations:
+    tidal.io/retention-days: {{ .Values.backup.retentionDays | quote }}
+spec:
+  schedule: {{ .Values.backup.schedule | quote }}
+  immediate: true
+  backupOwnerReference: self
+  method: barmanObjectStore
+  cluster:
+    name: {{ $cluster }}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: {{ $cluster }}-monthly
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" "tidal-pg-monthly") | nindent 4 }}
+    tidal.io/role: backup
+  annotations:
+    tidal.io/retention-days: {{ .Values.backup.monthlyRetentionDays | quote }}
+spec:
+  schedule: {{ .Values.backup.monthlySchedule | quote }}
+  immediate: false
+  backupOwnerReference: self
+  method: barmanObjectStore
+  cluster:
+    name: {{ $cluster }}
+{{- if .Values.backup.verify.enabled }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: tidal-backup-verify
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" "tidal-backup-verify") | nindent 4 }}
+    tidal.io/role: backup
+spec:
+  schedule: {{ .Values.backup.verify.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: verify
+              image: {{ .Values.postgresql.ha.imageName }}
+              command: ["/bin/sh", "-c"]
+              args:
+                - >-
+                  psql "$TIDAL_PG_DSN" -tAc
+                  "SELECT count(*) FROM pg_stat_archiver WHERE last_failed_time > last_archived_time"
+                  | grep -qx 0
+              env:
+                - name: TIDAL_PG_DSN
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ .Values.secrets.existingSecret }}
+                      key: pg-dsn
+              securityContext:
+                {{- toYaml .Values.global.containerSecurityContext | nindent 16 }}
+{{- end }}
+{{- end }}

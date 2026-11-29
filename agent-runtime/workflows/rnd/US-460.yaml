@@ -1,0 +1,109 @@
+id: US-460
+title: 敏感信息外发扫描（权重/源码）
+task_type: review
+priority: P0
+params_schema:
+  time_window_hours:
+    type: int
+    default: 24
+    le: 168
+  event_sources:
+    type: list[enum]
+    default:
+    - dlp
+    - siem
+  fingerprint_refs:
+    type: list[str]
+    max: 1000
+  block_on_l3:
+    type: bool
+    default: true
+context_refs:
+- mcp://M-15/dlp/events?hours=${time_window_hours}&redact_content=true
+- mcp://M-15/siem/events?hours=${time_window_hours}
+- mcp://M-03/artifacts/fingerprints?refs=${fingerprint_refs}
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - dlp_events
+  - siem_events
+  - fingerprints
+  retry: 2
+  ckpt: false
+  in:
+    event_sources: ${event_sources}
+    time_window_hours: ${time_window_hours}
+    fingerprint_refs: ${fingerprint_refs}
+- id: s2
+  type: dlp_exfil_scan
+  uses: domain.dlp_exfil_scan
+  out:
+  - incidents_jsonl
+  - false_positive_candidates
+  retry: 1
+  ckpt: per hour
+  needs:
+  - s1
+  in:
+    dlp_events: ${dlp_events}
+    siem_events: ${siem_events}
+    fingerprints: ${fingerprints}
+- id: s3
+  type: approval_gate
+  uses: common.approval_gate
+  needs:
+  - s2
+  out:
+  - block_actions
+  retry: 0
+  ckpt: false
+  in:
+    incidents_jsonl: ${incidents_jsonl}
+    block_on_l3: ${block_on_l3}
+    approvers:
+    - role:domain-owner
+    - role:security-officer
+    action: US-460-release
+    policy: two_party
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s2
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    incidents_jsonl: ${incidents_jsonl}
+    block_actions: ${block_actions}
+    false_positive_candidates: ${false_positive_candidates}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+- webhook
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - gate.blocked
+  channels:
+  - im
+  - email
+  - inapp
+clearance: L3
+domains:
+- support
+checkpoint: 按小时分片检查点；只留哈希与元数据，不读被扫描文件原文；正常域内提交不误报

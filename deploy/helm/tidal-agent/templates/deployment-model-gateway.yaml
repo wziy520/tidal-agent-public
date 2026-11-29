@@ -1,0 +1,3 @@
+{{- if .Values.modelGateway.enabled }}
+{{- include "tidal.deployment" (dict "root" $ "name" "tidal-model-gateway" "svc" .Values.modelGateway "image" .Values.images.modelGateway "port" 8004) }}
+{{- end }}

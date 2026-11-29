@@ -1,0 +1,161 @@
+id: US-307
+title: ECN 变更影响面与 BOM 联动清单
+task_type: data
+domain_cell: rnd
+priority: P0
+clearance: L3
+window: rnd-default
+version: 1
+checkpoint: step-level(per_ecn)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - rnd
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    ecn_list_uri:
+      type: string
+      format: uri
+    bom_uri:
+      type: string
+      format: uri
+    drawing_index_uri:
+      type: string
+      format: uri
+    weeks:
+      type: integer
+      minimum: 1
+      maximum: 8
+      default: 1
+    distinguish_doc_change:
+      type: boolean
+      default: true
+  required:
+  - project_space
+  - domain_cell
+  - ecn_list_uri
+  - bom_uri
+  - drawing_index_uri
+  additionalProperties: true
+context_refs:
+- snapshot:${ecn_list_uri}
+- snapshot:${bom_uri}
+- snapshot:${drawing_index_uri}
+- mcp:plm#list_ecn
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - ecns
+  - bom
+  - drawings
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - ecn-impact.xlsx
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: ecn_impact_analysis
+  fan_out: ecns
+  inputs:
+    mode: bom
+    ecn: s1.ecns
+    bom: s1.bom
+    drawings: s1.drawings
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - impact-summary.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - ecn-impact.xlsx
+    prompt: 区分文档变更与实物变更，跨车型列出并标各项目空间
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - ecn-impact.xlsx
+    - impact-summary.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - task.preempted
+  channels:
+  - im
+  - inapp

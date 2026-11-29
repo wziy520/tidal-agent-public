@@ -1,0 +1,180 @@
+id: US-326
+title: ECN 驱动的维修手册同步
+task_type: doc
+domain_cell: rnd
+priority: P0
+clearance: L2
+window: rnd-default
+version: 1
+checkpoint: step-level(per_manual)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - rnd
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    ecn_list_uri:
+      type: string
+      format: uri
+    manual_source_uri:
+      type: string
+      format: uri
+    drawing_index_uri:
+      type: string
+      format: uri
+    revision_scope:
+      type: string
+      enum:
+      - full
+      - changed_only
+      default: changed_only
+    safety_warning_guard:
+      type: boolean
+      default: true
+  required:
+  - project_space
+  - domain_cell
+  - ecn_list_uri
+  - manual_source_uri
+  - drawing_index_uri
+  additionalProperties: true
+context_refs:
+- snapshot:${ecn_list_uri}
+- snapshot:${manual_source_uri}
+- snapshot:${drawing_index_uri}
+- mcp:plm#list_ecn
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - ecns
+  - manual
+  - drawings
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - manual-diff.md
+  - affected-sections.json
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: ecn_impact_analysis
+  fan_out: ecns
+  inputs:
+    mode: manual
+    ecn: s1.ecns
+    manual: s1.manual
+    drawings: s1.drawings
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - revision-plan.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - manual-diff.md
+    prompt: 仅备件价格变更只改备件表；安全警告章节须人工确认
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - manual-diff.md
+    - affected-sections.json
+    - revision-plan.md
+- id: s5
+  depends_on:
+  - s4
+  outputs:
+  - approval_record
+  checkpoint: true
+  retry: 2
+  type: approval_gate
+  inputs:
+    policy: two_party
+    note: 安全警告章节人工确认后发布
+    approvers:
+    - role:domain-owner
+    - role:security-officer
+    action: US-326-release
+- id: s6
+  depends_on:
+  - s5
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+- kind: file_sync
+  path_prefix: u/US-326
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - im
+  - inapp

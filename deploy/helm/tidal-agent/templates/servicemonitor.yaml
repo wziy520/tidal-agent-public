@@ -1,0 +1,27 @@
+{{- if .Values.serviceMonitor.enabled }}
+{{- range $name := list "tidal-apiserver" "tidal-scheduler" "tidal-runner" "tidal-watchdog" "tidal-model-gateway" "tidal-mcp-gateway" "tidal-console" "tidal-distributor" }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ $name }}-monitor
+  namespace: {{ $.Values.namespace }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" $name) | nindent 4 }}
+    {{- toYaml $.Values.serviceMonitor.labels | nindent 4 }}
+spec:
+  namespaceSelector:
+    matchNames:
+      - {{ $.Values.namespace }}
+  selector:
+    matchLabels:
+      {{- include "tidal.selectorLabels" (dict "root" $ "name" $name) | nindent 6 }}
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: {{ $.Values.serviceMonitor.interval }}
+      scrapeTimeout: 10s
+      relabelings:
+        - {sourceLabels: [__meta_kubernetes_pod_node_name], targetLabel: node}
+---
+{{- end }}
+{{- end }}

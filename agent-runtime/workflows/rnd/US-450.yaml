@@ -1,0 +1,117 @@
+id: US-450
+title: 测试报告自动生成
+task_type: doc
+priority: P0
+params_schema:
+  test_export_uri:
+    type: s3_uri
+  defect_export_uri:
+    type: s3_uri
+  environment_info:
+    type: dict
+  template:
+    type: enum
+    default: standard_test_report
+  output_formats:
+    type: list[enum]
+    default:
+    - docx
+    - pdf
+    - json
+context_refs:
+- mcp://M-12/testmgmt/export?uri=${test_export_uri}
+- mcp://M-11/tickets/defects?uri=${defect_export_uri}
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - test_rows
+  - defect_rows
+  retry: 2
+  ckpt: false
+  in:
+    test_export_uri: ${test_export_uri}
+    defect_export_uri: ${defect_export_uri}
+    environment_info: ${environment_info}
+- id: s2
+  type: test_report_gen
+  uses: domain.test_report_gen
+  out:
+  - report_md
+  - report_json
+  - anomalies
+  retry: 1
+  ckpt: per chapter
+  needs:
+  - s1
+  in:
+    test_rows: ${test_rows}
+    defect_rows: ${defect_rows}
+    environment_info: ${environment_info}
+    template: ${template}
+- id: s3
+  type: doc_transform
+  uses: common.doc_transform
+  needs:
+  - s2
+  out:
+  - docx_ref
+  - pdf_ref
+  retry: 2
+  ckpt: true
+  in:
+    report_md: ${report_md}
+    output_formats: ${output_formats}
+- id: s4
+  type: code_run
+  uses: domain.report_reconcile
+  needs:
+  - s2
+  out:
+  - reconcile_report
+  retry: 1
+  ckpt: true
+  in:
+    report_json: ${report_json}
+    test_rows: ${test_rows}
+- id: s5
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s3
+  - s4
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    docx_ref: ${docx_ref}
+    pdf_ref: ${pdf_ref}
+    report_json: ${report_json}
+    reconcile_report: ${reconcile_report}
+- id: s6
+  type: notify
+  uses: common.notify
+  needs:
+  - s5
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+- file_sync
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - artifact.ready
+  channels:
+  - im
+  - inapp
+clearance: L2
+domains:
+- verification
+checkpoint: 按章节检查点；未执行项与原因显式列出，不虚报通过率；数字可追溯源记录

@@ -1,0 +1,24 @@
+name: preemption
+description: >-
+  高频抢占/恢复：每 120s 抢占 10% 运行任务，验证 checkpoint、重新排队与恢复
+  成功率 >=99%、恢复 p95 <120s。
+profile:
+  tenants: 100
+  tasks: 4000
+  rate_per_s: 3.0
+  burst_rate_per_s: 6.0
+  ramp_s: 120
+  steady_s: 1200
+  burst_s: 120
+  max_running: 300
+  admission_interval_s: 5
+  batch_max: 200
+  seed: 44
+  duration_median_s: 600
+  duration_sigma: 0.6
+  retryable_fail_rate: 0.01
+  fatal_fail_rate: 0.0
+  max_attempts: 3
+  max_preemptions: 10
+  preempt_interval_s: 120
+  preempt_fraction: 0.10

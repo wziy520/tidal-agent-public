@@ -1,0 +1,157 @@
+id: US-354
+title: 降本机会挖掘与 should-cost 对比
+task_type: data
+domain_cell: corp
+priority: P1
+clearance: L3
+window: corp-window
+version: 1
+checkpoint: step-level(per_model)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - corp
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    historical_models:
+      type: array
+      items:
+        type: string
+    current_bom_ref:
+      type: string
+    quote_ref:
+      type: string
+    should_cost_model_ref:
+      type: string
+    top_n:
+      type: integer
+      default: 30
+  required:
+  - project_space
+  - domain_cell
+  - historical_models
+  - current_bom_ref
+  - quote_ref
+  - should_cost_model_ref
+  additionalProperties: true
+context_refs:
+- mcp:erp#get_bom_cost
+- mcp:srm#get_quotes
+- mcp:plm#get_change
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - history
+  - bom
+  - quotes
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - cost-reduction.xlsx
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: cost_analysis
+  fan_out: historical_models
+  inputs:
+    mode: reduction
+    history: s1.history
+    bom: s1.bom
+    quotes: s1.quotes
+    should_cost: ${should_cost_model_ref}
+    top_n: ${top_n}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - reduction-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - cost-reduction.xlsx
+    prompt: Top30 降本含金额/难度/责任部门；报价高于 should-cost 给材料/工艺/利润拆解；设计变更需研发质量评审
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - cost-reduction.xlsx
+    - reduction-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

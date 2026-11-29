@@ -1,0 +1,4 @@
+# Actual recording rules live in rules/tidal-recording.yaml so that
+# `promtool check rules deploy/prometheus/rules/*.yaml` validates them.
+# This file is kept as the stable apply path referenced by the runbook.
+groups: []

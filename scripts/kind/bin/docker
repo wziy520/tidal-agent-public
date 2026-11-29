@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Workaround for this Docker Desktop host: `docker run -d` and `docker start`
+# can print the container id / name but never return (the daemon completes the
+# operation while the CLI blocks on the API response).  `docker create`,
+# `inspect`, `exec`, `cp`, `logs`, `rm` all behave normally.
+#
+# For `docker run` we therefore create the container, start it in the
+# background, poll `docker inspect` until it is running, and then return the
+# id exactly like `docker run -d` would.  Every other subcommand is passed
+# through unchanged.  This wrapper is only prepended to PATH by
+# scripts/kind/create-cluster.sh; it is not installed globally.
+set -euo pipefail
+
+REAL_DOCKER=${REAL_DOCKER:-/Applications/Docker.app/Contents/Resources/bin/docker}
+if [[ ! -x "$REAL_DOCKER" ]]; then
+  REAL_DOCKER=$(PATH="${PATH#"$PWD:"}" command -v docker)
+fi
+
+if [[ "${1:-}" != "run" ]]; then
+  exec "$REAL_DOCKER" "$@"
+fi
+
+shift
+args=()
+name=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -d | --detach)
+      shift
+      ;;
+    --name)
+      name=${2:?--name requires a value}
+      args+=("--name" "$name")
+      shift 2
+      ;;
+    --name=*)
+      name=${1#--name=}
+      args+=("$1")
+      shift
+      ;;
+    *)
+      args+=("$1")
+      shift
+      ;;
+  esac
+done
+
+if [[ -z "$name" ]]; then
+  # `docker run` without --name: fall back to the normal behaviour.
+  exec "$REAL_DOCKER" run "${args[@]}"
+fi
+
+container_id=$("$REAL_DOCKER" create "${args[@]}")
+
+# `docker start` must run in the foreground: on this host a backgrounded
+# start does not trigger the daemon.  The CLI may block after the daemon has
+# already started the container, so cap it with `timeout` and verify state.
+for _attempt in 1 2 3; do
+  timeout 15 "$REAL_DOCKER" start "$container_id" >/dev/null 2>&1 || true
+  status=$("$REAL_DOCKER" inspect --format '{{.State.Status}}' "$container_id" 2>/dev/null || true)
+  if [[ "$status" == "running" ]]; then
+    printf '%s\n' "$container_id"
+    exit 0
+  fi
+  sleep 1
+done
+
+echo "docker wrapper: container $name ($container_id) did not reach running state" >&2
+exit 1

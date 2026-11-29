@@ -1,0 +1,97 @@
+id: US-428
+title: ISP/编码参数批量回归
+task_type: code_eval
+priority: P1
+params_schema:
+  param_sets:
+    type: list[IspParamSet]
+    min: 1
+    max: 64
+  sample_set:
+    type: DatasetRef
+  metrics:
+    type: list[enum]
+    default:
+    - psnr
+    - ssim
+    - delta_e
+    - noise
+  noise_regression_threshold:
+    type: float
+    default: 0.03
+context_refs:
+- mcp://M-08/data-platform/sample-sets/${sample_set}?mount=ro
+- mcp://M-01/git/isp-pipeline?ro=true
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - sample_manifest
+  retry: 2
+  ckpt: false
+  in:
+    sample_set: ${sample_set}
+- id: s2
+  type: isp_param_regression
+  uses: domain.isp_param_regression
+  out:
+  - metrics_jsonl
+  - comparison_refs
+  retry: 1
+  ckpt: per param set
+  needs:
+  - s1
+  in:
+    param_sets: ${param_sets}
+    sample_manifest: ${sample_manifest}
+- id: s3
+  type: code_run
+  uses: domain.isp_gate
+  needs:
+  - s2
+  out:
+  - regression_list
+  - report_md
+  retry: 1
+  ckpt: true
+  in:
+    metrics_jsonl: ${metrics_jsonl}
+    noise_regression_threshold: ${noise_regression_threshold}
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    regression_list: ${regression_list}
+    report_md: ${report_md}
+    comparison_refs: ${comparison_refs}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - gate.blocked
+  channels:
+  - inapp
+clearance: L3
+domains:
+- software
+- algorithm
+checkpoint: 按参数组检查点；样张 L3，仅输出脱敏缩略图与指标

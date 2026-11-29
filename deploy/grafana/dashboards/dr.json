@@ -1,0 +1,97 @@
+{
+  "uid": "tidal-dr",
+  "title": "TidalAgent / 05 HA / DR",
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "time": {"from": "now-7d", "to": "now"},
+  "templating": {
+    "list": [
+      {"name": "cluster", "type": "query", "query": "label_values(up, cluster)"},
+      {"name": "tenant", "type": "query", "query": "label_values(tidal_tasks_total, tenant)"},
+      {"name": "window", "type": "custom", "options": ["current", "last-night", "7d"]}
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Age of last successful backup (hours)",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {"expr": "(time() - max(backup_last_success_timestamp)) / 3600", "legendFormat": "backup age"}
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "WAL archive lag (seconds)",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {"expr": "max(wal_archive_lag_seconds)", "legendFormat": "wal lag"}
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "PostgreSQL replication lag (seconds)",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {"expr": "max(pg_replication_lag_seconds)", "legendFormat": "replication lag"}
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Last DR drill result",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {"expr": "max(dr_drill_success)", "legendFormat": "drill success"}
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "DR drill duration (seconds)",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {"expr": "max(dr_drill_duration_seconds)", "legendFormat": "drill duration"}
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Control-plane ready replicas",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {"expr": "kube_deployment_status_replicas_ready{namespace=\"tidal-system\"} / clamp_min(kube_deployment_spec_replicas{namespace=\"tidal-system\"}, 1)", "legendFormat": "{{deployment}}"}
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Redis failover events",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {"expr": "increase(redis_sentinel_failover_total[15m])", "legendFormat": "failovers"}
+      ]
+    },
+    {
+      "id": 8,
+      "type": "stat",
+      "title": "Nearest certificate expiry (days)",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {"expr": "min(certmanager_certificate_expiration_time_seconds - time()) / 86400", "legendFormat": "days"}
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "SLO burn rate (1h)",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {"expr": "tidal:llm_error_ratio:5m / (14.4 * 0.01)", "legendFormat": "burn rate"}
+      ]
+    }
+  ]
+}

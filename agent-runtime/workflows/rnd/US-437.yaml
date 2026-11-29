@@ -1,0 +1,74 @@
+id: US-437
+title: PCB DFM/DRC 审查清单
+task_type: review
+priority: P1
+params_schema:
+  pcb_project_ref:
+    type: mcp_ref
+  fabrication_capability_ref:
+    type: mcp_ref
+  layers:
+    type: int
+    default: 12
+context_refs:
+- mcp://M-04/plm/pcb-projects/${pcb_project_ref}?ro=true
+- mcp://M-17/eda/capability-tables?ref=${fabrication_capability_ref}
+- mcp://M-09/component-library?ro=true
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - pcb_meta
+  - capability
+  retry: 2
+  ckpt: false
+  in:
+    pcb_project_ref: ${pcb_project_ref}
+    fabrication_capability_ref: ${fabrication_capability_ref}
+- id: s2
+  type: pcb_drc_review
+  uses: domain.pcb_drc_review
+  out:
+  - drc_findings_jsonl
+  retry: 1
+  ckpt: per board
+  needs:
+  - s1
+  in:
+    pcb_meta: ${pcb_meta}
+    capability: ${capability}
+    layers: ${layers}
+- id: s3
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s2
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    drc_findings_jsonl: ${drc_findings_jsonl}
+- id: s4
+  type: notify
+  uses: common.notify
+  needs:
+  - s3
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L2
+domains:
+- hardware
+checkpoint: 按板检查点；只分析不修改原始设计；规则引用厂商能力条目

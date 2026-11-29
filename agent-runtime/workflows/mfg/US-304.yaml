@@ -1,0 +1,182 @@
+id: US-304
+title: OTA 失败日志聚类与版本归因
+task_type: data
+domain_cell: rnd
+priority: P1
+clearance: L3
+window: rnd-default
+version: 1
+checkpoint: step-level(per_day)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - rnd
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    ota_week:
+      type: object
+      properties:
+        start:
+          type: string
+          format: date
+        end:
+          type: string
+          format: date
+      required:
+      - start
+      - end
+    model_filter:
+      type: array
+      items:
+        type: string
+    error_code_filter:
+      type: array
+      items:
+        type: string
+    cluster_min_size:
+      type: integer
+      minimum: 5
+      default: 20
+    edge_redaction:
+      type: array
+      items:
+        type: string
+        enum:
+        - vin
+        - location
+      default:
+      - vin
+      - location
+    top_n:
+      type: integer
+      maximum: 20
+      default: 10
+  required:
+  - project_space
+  - domain_cell
+  - ota_week
+  additionalProperties: true
+context_refs:
+- mcp:ota#get_failure_summary
+- mcp:gitlab#get_release
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - logs
+  - versions
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+    edge_redact: ${edge_redaction}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - clusters.json
+  - samples.json
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: event_log_cluster
+  inputs:
+    profile: ota
+    logs: s1.logs
+    version: s1.versions
+    min_size: ${cluster_min_size}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - failure-modes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - clusters.json
+    - samples.json
+    summary_only: true
+    prompt: 归因包/网络/分区，给回滚建议但不操作 OTA
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - clusters.json
+    - failure-modes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+- kind: file_sync
+  path_prefix: u/US-304
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - task.preempted
+  channels:
+  - im
+  - inapp

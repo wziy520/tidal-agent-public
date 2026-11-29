@@ -1,0 +1,159 @@
+id: US-367
+title: 招投标与采购抽样核对
+task_type: review
+domain_cell: corp
+priority: P1
+clearance: L3
+window: corp-window
+version: 1
+checkpoint: step-level(per_package)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - corp
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    procurement_packages_uri:
+      type: string
+      format: uri
+    tender_ref:
+      type: string
+    business_registry_ref:
+      type: string
+    sample_rate:
+      type: number
+      minimum: 0
+      maximum: 1
+      default: 0.1
+    conclusion_level:
+      type: string
+      enum:
+      - lead_only
+      default: lead_only
+  required:
+  - project_space
+  - domain_cell
+  - procurement_packages_uri
+  - tender_ref
+  - business_registry_ref
+  additionalProperties: true
+context_refs:
+- snapshot:${procurement_packages_uri}
+- mcp:erp#get_procurement
+- mcp:srm#get_tender
+- mcp:registry#get_company
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - packages
+  - tenders
+  - registry
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - audit-leads.xlsx
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: audit_sampling
+  fan_out: packages
+  inputs:
+    packages: s1.packages
+    tenders: s1.tenders
+    registry: s1.registry
+    rate: ${sample_rate}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - audit-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - audit-leads.xlsx
+    prompt: 围标/串标风险特征；关联方标高风险附股权/人员证据；线索非结论需审计师核实
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - audit-leads.xlsx
+    - audit-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

@@ -1,0 +1,28 @@
+name: 10k-steady
+description: >-
+  10k 任务同时 QUEUED + 1k 运行；5 分钟 ramp 到 1.7 任务/s，稳态 90 分钟，
+  5 分钟 5.1/s 突发段验证 3x 注入余量；固定 seed 可复现。
+profile:
+  tenants: 200
+  tasks: 20000
+  initial_backlog: 12000
+  rate_per_s: 1.7
+  burst_rate_per_s: 5.1
+  ramp_s: 300
+  steady_s: 5400
+  burst_s: 300
+  max_running: 1000
+  admission_interval_s: 5
+  batch_max: 500
+  seed: 42
+  zipf_s: 1.1
+  duration_median_s: 600
+  duration_sigma: 0.8
+  deadline_ratio: 0.2
+  retryable_fail_rate: 0.02
+  fatal_fail_rate: 0.0
+  max_attempts: 3
+  max_preemptions: 10
+  preempt_interval_s: 600
+  preempt_fraction: 0.02
+  window_open: true

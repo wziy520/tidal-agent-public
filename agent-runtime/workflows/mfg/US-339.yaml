@@ -1,0 +1,167 @@
+id: US-339
+title: SPC 异常批量复盘与产线排序
+task_type: data
+domain_cell: mfg
+priority: P1
+clearance: L3
+window: mfg-lowpeak
+version: 1
+checkpoint: step-level(per_line)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - mfg
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    spc_alerts_uri:
+      type: string
+      format: uri
+    shift_data_ref:
+      type: string
+    week:
+      type: object
+      properties:
+        start:
+          type: string
+          format: date
+        end:
+          type: string
+          format: date
+      required:
+      - start
+      - end
+    cluster_min_size:
+      type: integer
+      default: 5
+    safety_characteristic_tags:
+      type: array
+      items:
+        type: string
+  required:
+  - project_space
+  - domain_cell
+  - spc_alerts_uri
+  - shift_data_ref
+  - week
+  additionalProperties: true
+context_refs:
+- snapshot:${spc_alerts_uri}
+- mcp:spc#query_series
+- mcp:mes#get_shift
+- mcp:qms#get_incident
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - alerts
+  - shifts
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - spc-review.md
+  - clusters.json
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: process_statistics_review
+  inputs:
+    mode: spc
+    alerts: s1.alerts
+    shifts: s1.shifts
+    min_size: ${cluster_min_size}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - spc-review-narrative.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - clusters.json
+    prompt: Top20 簇标误报可能；班次集中给排查顺序；安全特性立即停线升级
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - spc-review.md
+    - spc-review-narrative.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - task.preempted
+  channels:
+  - im
+  - inapp

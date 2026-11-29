@@ -1,0 +1,119 @@
+{{- $egress := .Values.egressGateway | default dict }}
+{{- if ($egress.enabled | default false) }}
+{{- $sovereignty := .Values.sovereignty | default dict }}
+{{- $mode := $sovereignty.profile | default "airgap_b" }}
+{{- $proxyEnabled := $egress.internetProxyEnabled | default (eq $mode "airgap_c") }}
+{{- $startupCheck := $egress.startupCheck | default true }}
+{{- $proxyPort := $egress.proxyPort | default 8443 }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tidal-egress-gateway
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" "tidal-egress-gateway") | nindent 4 }}
+    app: egress-gateway
+spec:
+  replicas: {{ $egress.replicas | default 2 }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tidal-egress-gateway
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tidal-egress-gateway
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app: egress-gateway
+    spec:
+      serviceAccountName: {{ (.Values.serviceAccount | default dict).name | default "tidal-platform" }}
+      securityContext:
+        {{- toYaml .Values.global.podSecurityContext | nindent 8 }}
+      containers:
+        - name: egress-gateway
+          image: "{{ ($egress.image | default dict).repository | default "tidal-agent/egress-gateway" }}:{{ ($egress.image | default dict).tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          securityContext:
+            {{- toYaml .Values.global.containerSecurityContext | nindent 12 }}
+          env:
+            - name: TIDAL_SOVEREIGNTY_PROFILE
+              value: {{ $mode | quote }}
+            - name: TIDAL_EGRESS_GATEWAY_ADDR
+              value: {{ $egress.gatewayAddr | default "egress-gateway.tidal-system:8443" | quote }}
+            - name: TIDAL_EGRESS_FQDN_ALLOWLIST
+              value: {{ $egress.fqdnAllowlist | default ".corp.internal" | quote }}
+            - name: TIDAL_EGRESS_SNI_ALLOWLIST
+              value: {{ $egress.sniAllowlist | default ".corp.internal" | quote }}
+            - name: TIDAL_EGRESS_ALLOWED_METHODS
+              value: {{ $egress.allowedMethods | default "GET,HEAD,POST,PUT,PATCH,DELETE,CONNECT" | quote }}
+            - name: TIDAL_EGRESS_ALLOWED_PORTS
+              value: {{ $egress.allowedPorts | default "443,8443,9000" | quote }}
+            - name: TIDAL_EGRESS_ALLOWED_PATH_PREFIXES
+              value: {{ $egress.allowedPathPrefixes | default "/v1,/files" | quote }}
+            - name: TIDAL_EGRESS_DENY_DOH_DOT
+              value: "true"
+            - name: TIDAL_EGRESS_DENY_DIRECT_IP
+              value: "true"
+            - name: TIDAL_EGRESS_DENY_PRIVATE_TARGETS
+              value: "true"
+            - name: TIDAL_EGRESS_DLP_ENABLED
+              value: "true"
+            - name: TIDAL_EGRESS_AUDIT_REQUIRED
+              value: "true"
+            - name: TIDAL_EGRESS_INTERNET_PROXY_ENABLED
+              value: {{ $proxyEnabled | quote }}
+            - name: TIDAL_EGRESS_MAX_REQUEST_BYTES
+              value: {{ $egress.maxRequestBytes | default 1048576 | quote }}
+            - name: TIDAL_EGRESS_STARTUP_CHECK
+              value: {{ $startupCheck | quote }}
+            - name: TIDAL_EGRESS_PROXY_ENABLED
+              value: "true"
+            - name: TIDAL_EGRESS_PROXY_LISTEN
+              value: {{ printf "0.0.0.0:%v" $proxyPort | quote }}
+            - name: TIDAL_EGRESS_AUDIT_PATH
+              value: {{ $egress.auditPath | default "/var/log/tidal/egress-audit.jsonl" | quote }}
+          ports:
+            - name: http
+              containerPort: 8006
+            - name: proxy
+              containerPort: {{ $proxyPort }}
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          resources:
+            {{- toYaml ($egress.resources | default (dict "requests" (dict "cpu" "100m" "memory" "128Mi") "limits" (dict "cpu" "500m" "memory" "512Mi"))) | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: audit
+              mountPath: /var/log/tidal
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: audit
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tidal-egress-gateway
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" "tidal-egress-gateway") | nindent 4 }}
+spec:
+  selector:
+    app.kubernetes.io/name: tidal-egress-gateway
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  ports:
+    - name: http
+      port: 8006
+      targetPort: http
+    - name: proxy
+      port: {{ $proxyPort }}
+      targetPort: proxy
+{{- end }}

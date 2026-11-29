@@ -1,0 +1,177 @@
+id: US-305
+title: 缺料替代器件批量比对
+task_type: review
+domain_cell: rnd
+priority: P0
+clearance: L3
+window: rnd-default
+version: 1
+checkpoint: step-level(per_item)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - rnd
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    bom_uri:
+      type: string
+      format: uri
+    candidate_list_uri:
+      type: string
+      format: uri
+    required_certs:
+      type: array
+      items:
+        type: string
+      default:
+      - AEC-Q100
+      - AEC-Q101
+    compare_dimensions:
+      type: array
+      items:
+        type: string
+        enum:
+        - electrical
+        - package
+        - temp_grade
+        - certification
+        - lifecycle
+      default:
+      - electrical
+      - package
+      - temp_grade
+      - certification
+    grade_scale:
+      type: string
+      enum:
+      - direct
+      - verify
+      - reject
+  required:
+  - project_space
+  - domain_cell
+  - bom_uri
+  - candidate_list_uri
+  - grade_scale
+  additionalProperties: true
+context_refs:
+- snapshot:${bom_uri}
+- snapshot:${candidate_list_uri}
+- mcp:plm#get_item
+- mcp:componentdb#get_datasheet
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - bom
+  - candidates
+  - params
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - alternate-report.xlsx
+  checkpoint: false
+  retry: 2
+  type: domain
+  uses: component_alternate_check
+  fan_out: bom.shortage_items
+  inputs:
+    bom: s1.bom
+    candidates: s1.candidates
+    certs: ${required_certs}
+    dims: ${compare_dimensions}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - review-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - alternate-report.xlsx
+    prompt: 标注安全相关电路的 FUSA/EMC 复核需求，禁止自动改 BOM
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - alternate-report.xlsx
+    - review-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - im
+  - inapp

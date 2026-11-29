@@ -1,0 +1,97 @@
+id: US-238
+title: 销售周会纪要与跟进项回写草稿
+task_type: doc
+domain_cell: periodic
+priority: P1
+clearance: L2
+window: periodic-window
+version: 2
+checkpoint: step-level(per_run)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+    domain_cell:
+      type: string
+    rules:
+      type: array
+      items:
+        type: string
+    doc_kind:
+      type: string
+    scope:
+      type: string
+    meeting_id:
+      type: string
+  additionalProperties: true
+context_refs:
+- mcp:drive#list_minutes
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - sales-meetings.json
+  checkpoint: true
+  retry: 2
+  type: data_query
+  inputs:
+    sql: SELECT meeting_id, title, held_at, owner_uid, attendees FROM crm.sales_meetings WHERE held_at >= date_trunc('week', current_date) ORDER BY held_at
+    max_rows: 500
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - meeting-minutes-source.json
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s3
+  depends_on:
+  - s1
+  - s2
+  outputs:
+  - sales-minutes.md
+  - follow-ups.json
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    prompt: 基于 ${s1.row_count} 场本周销售周会及其纪要，整理决策、风险与跟进项，为每个跟进项给出负责人、截止日期和回写目标，输出会议纪要与跟进项清单草稿。
+    artifacts:
+    - sales-meetings.json
+    - meeting-minutes-source.json
+    temperature: 0.1
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - sales-minutes.md
+    - follow-ups.json
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+- kind: file_sync
+  path_prefix: periodic/US-238
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

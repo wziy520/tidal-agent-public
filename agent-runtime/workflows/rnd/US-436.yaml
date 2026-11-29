@@ -1,0 +1,98 @@
+id: US-436
+title: 结构件 DFM 规则检查
+task_type: review
+priority: P1
+params_schema:
+  cad_models:
+    type: list[CadRef]
+    min: 1
+    max: 200
+  rule_set:
+    type: mcp_ref
+  processes:
+    type: list[enum]
+    default:
+    - cnc
+    - die_cast
+    - injection
+  min_wall_mm:
+    type: float
+    default: 1.0
+context_refs:
+- mcp://M-04/plm/cad-exports?ids=${cad_models}&ro=true
+- mcp://M-05/sim/dfm-rules/${rule_set}
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - model_manifest
+  - rules
+  retry: 2
+  ckpt: false
+  in:
+    cad_models: ${cad_models}
+    rule_set: ${rule_set}
+- id: s2
+  type: dfm_rule_check
+  uses: domain.dfm_rule_check
+  out:
+  - dfm_findings_jsonl
+  - annotated_refs
+  retry: 1
+  ckpt: per part
+  needs:
+  - s1
+  in:
+    model_manifest: ${model_manifest}
+    rules: ${rules}
+    processes: ${processes}
+    min_wall_mm: ${min_wall_mm}
+- id: s3
+  type: llm_infer
+  uses: common.llm_infer
+  needs:
+  - s2
+  out:
+  - suggestion_md
+  retry: 2
+  ckpt: true
+  in:
+    dfm_findings_jsonl: ${dfm_findings_jsonl}
+    prompt: 基于上游输入生成 suggestion_md；仅引用给定材料，禁止臆造数据。
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s2
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    dfm_findings_jsonl: ${dfm_findings_jsonl}
+    annotated_refs: ${annotated_refs}
+    suggestion_md: ${suggestion_md}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L2
+domains:
+- hardware
+checkpoint: 按零件检查点；产物仅标注截图与规则结果，不含原始 CAD

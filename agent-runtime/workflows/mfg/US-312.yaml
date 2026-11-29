@@ -1,0 +1,176 @@
+id: US-312
+title: 试验报告批量结构化与结论抽取
+task_type: doc
+domain_cell: rnd
+priority: P0
+clearance: L3
+window: rnd-default
+version: 1
+checkpoint: step-level(per_batch)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - rnd
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    report_pack_uri:
+      type: string
+      format: uri
+    project_index:
+      type: string
+    report_types:
+      type: array
+      items:
+        type: string
+        enum:
+        - DV
+        - PV
+        - HIL
+        - SIL
+        - road
+    extract_schema:
+      type: string
+      enum:
+      - dvpv
+      - generic
+      default: dvpv
+    keep_sequence:
+      type: boolean
+      default: true
+  required:
+  - project_space
+  - domain_cell
+  - report_pack_uri
+  - project_index
+  - report_types
+  additionalProperties: true
+context_refs:
+- snapshot:${report_pack_uri}
+- mcp:testmgmt#get_report
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - reports
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - normalized.json
+  checkpoint: true
+  retry: 2
+  type: doc_transform
+  fan_out: reports
+  inputs:
+    inputs: reports
+    target: structured_json
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - test-summary.xlsx
+  - per-report.json
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: report_extract
+  inputs:
+    schema: ${extract_schema}
+    docs: s2.normalized.json
+    keep_sequence: ${keep_sequence}
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - extract-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - per-report.json
+    prompt: 保留复测结论与时间顺序，不合并；受限页标记
+- id: s5
+  depends_on:
+  - s4
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - test-summary.xlsx
+    - per-report.json
+    - extract-notes.md
+- id: s6
+  depends_on:
+  - s5
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - task.preempted
+  channels:
+  - im
+  - inapp

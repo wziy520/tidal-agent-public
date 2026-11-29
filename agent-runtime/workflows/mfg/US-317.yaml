@@ -1,0 +1,167 @@
+id: US-317
+title: 安全需求追溯矩阵与缺口清单
+task_type: review
+domain_cell: rnd
+priority: P1
+clearance: L3
+window: rnd-default
+version: 1
+checkpoint: step-level(per_safety_goal)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - rnd
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    safety_requirements_ref:
+      type: string
+    design_ref:
+      type: string
+    evidence_ref:
+      type: string
+    asil_filter:
+      type: array
+      items:
+        type: string
+        enum:
+        - A
+        - B
+        - C
+        - D
+      default:
+      - C
+      - D
+    standard:
+      type: string
+      enum:
+      - iso26262
+      default: iso26262
+  required:
+  - project_space
+  - domain_cell
+  - safety_requirements_ref
+  - design_ref
+  - evidence_ref
+  additionalProperties: true
+context_refs:
+- mcp:alm#get_requirement
+- mcp:plm#get_design
+- mcp:qms#get_test_evidence
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - reqs
+  - design
+  - evidence
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - safety-trace.xlsx
+  - gaps.md
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: traceability_matrix
+  fan_out: asil_filter
+  inputs:
+    standard: iso26262
+    req: s1.reqs
+    design: s1.design
+    evidence: s1.evidence
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - gap-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - gaps.md
+    prompt: 阻断级缺口引用 ISO 26262 条款，全页带草稿水印
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - safety-trace.xlsx
+    - gaps.md
+    - gap-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - im
+  - inapp

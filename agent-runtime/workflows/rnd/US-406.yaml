@@ -1,0 +1,85 @@
+id: US-406
+title: 训练配置与脚本审查
+task_type: review
+priority: P1
+params_schema:
+  snapshot_uri:
+    type: s3_uri
+  config_paths:
+    type: list[str]
+    max: 50
+  code_paths:
+    type: list[str]
+    max: 500
+context_refs:
+- mcp://M-01/git/snapshot?uri=${snapshot_uri}&ro=true
+- s3://tidal-artifacts/${tenant}/${task}/
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - workspace
+  retry: 2
+  ckpt: false
+  in:
+    snapshot_uri: ${snapshot_uri}
+- id: s2
+  type: training_config_audit
+  uses: domain.training_config_audit
+  out:
+  - findings_json
+  retry: 1
+  ckpt: true
+  needs:
+  - s1
+  in:
+    workspace: ${workspace}
+    config_paths: ${config_paths}
+    code_paths: ${code_paths}
+- id: s3
+  type: llm_infer
+  uses: common.llm_infer
+  needs:
+  - s2
+  out:
+  - risk_report_md
+  retry: 2
+  ckpt: true
+  in:
+    findings_json: ${findings_json}
+    prompt: 基于上游输入生成 risk_report_md；仅引用给定材料，禁止臆造数据。
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    findings_json: ${findings_json}
+    risk_report_md: ${risk_report_md}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L3
+domains:
+- algorithm
+checkpoint: 仅静态分析，不执行训练代码、不占 GPU；无需检查点

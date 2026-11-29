@@ -1,0 +1,93 @@
+id: US-433
+title: 打包与签名合规检查
+task_type: review
+priority: P2
+params_schema:
+  package_ref:
+    type: ArtifactRef
+  dependency_manifest_uri:
+    type: s3_uri
+  license_policy:
+    type: mcp_ref
+context_refs:
+- mcp://M-03/artifacts/installers?uri=${package_ref}
+- mcp://M-20/hsm/certificates?verify=true
+- mcp://M-16/compliance/license-policy?ref=${license_policy}
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - pkg_meta
+  - deps
+  - policy
+  retry: 2
+  ckpt: false
+  in:
+    package_ref: ${package_ref}
+    dependency_manifest_uri: ${dependency_manifest_uri}
+    license_policy: ${license_policy}
+- id: s2
+  type: package_compliance_check
+  uses: domain.package_compliance_check
+  out:
+  - signature_json
+  - license_findings
+  - malware_findings
+  retry: 1
+  ckpt: false
+  needs:
+  - s1
+  in:
+    pkg_meta: ${pkg_meta}
+    deps: ${deps}
+    policy: ${policy}
+- id: s3
+  type: code_run
+  uses: domain.release_gate
+  needs:
+  - s2
+  out:
+  - release_report_md
+  - blocked
+  retry: 1
+  ckpt: true
+  in:
+    signature_json: ${signature_json}
+    license_findings: ${license_findings}
+    malware_findings: ${malware_findings}
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    release_report_md: ${release_report_md}
+    blocked: ${blocked}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - gate.blocked
+  channels:
+  - inapp
+clearance: L2
+domains:
+- software
+checkpoint: 无需检查点；签名过期即阻断发布；GPL 冲突给替代建议

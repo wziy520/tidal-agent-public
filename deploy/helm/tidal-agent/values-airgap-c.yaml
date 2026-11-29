@@ -1,0 +1,32 @@
+# Airgap C: domain plus a read-only public HTTP proxy for L1 material only.
+# The proxy strips scripts/links/tracking; methods are restricted to GET/HEAD.
+sovereignty:
+  profile: airgap_c
+  bu: platform
+  allowedZones: ["Z0", "Z1", "Z2", "Z3"]
+  endpointSuffixes: [".corp.internal", ".svc.cluster.local"]
+  externalFallback: false
+  telemetryLocalOnly: true
+  externalAllowCidrs: []
+  internetProxyCidr: "10.40.0.0/16"
+  internetProxyPort: 3128
+
+egressGateway:
+  enabled: true
+  fqdnAllowlist: ".corp.internal"
+  sniAllowlist: ".corp.internal"
+  allowedMethods: "GET,HEAD"
+  allowedPathPrefixes: "/v1,/files"
+  internetProxyEnabled: true
+
+dnsRpz:
+  enabled: true
+  deploy: true
+
+observability:
+  localStack:
+    enabled: true
+
+worm:
+  enabled: true
+  retentionDays: 1095

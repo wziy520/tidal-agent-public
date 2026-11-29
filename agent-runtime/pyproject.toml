@@ -1,0 +1,34 @@
+[project]
+name = "tidal-agent-runtime"
+version = "0.1.0"
+description = "TidalAgent sandboxed task runtime (handler plugins, checkpoints, heartbeat)"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "httpx>=0.27",
+    "pydantic>=2.8",
+    "pydantic-settings>=2.4",
+    # The production workflow host loads the 135 YAML definitions and the
+    # domain plugins validate their params schemas at registry load time.
+    "pyyaml>=6.0",
+    "jsonschema>=4.20",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["tidal_runtime", "domain_handlers"]
+
+# Ship the 135 WorkflowDefs inside the package so `tidal_runtime.workflow_host`
+# can load them in the digest-pinned runtime image.
+[tool.hatch.build.targets.wheel.force-include]
+"workflows" = "tidal_runtime/workflows"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501"]

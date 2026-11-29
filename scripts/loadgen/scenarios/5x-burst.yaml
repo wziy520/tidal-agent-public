@@ -1,0 +1,19 @@
+name: 5x-burst
+description: >-
+  1.7/s 稳态 + 5.1/s 峰值突发（3x 余量），验证准入批量与 PG 写放大上限。
+profile:
+  tenants: 200
+  tasks: 12000
+  rate_per_s: 1.7
+  burst_rate_per_s: 5.1
+  ramp_s: 300
+  steady_s: 1800
+  burst_s: 300
+  max_running: 1000
+  admission_interval_s: 5
+  batch_max: 500
+  seed: 43
+  retryable_fail_rate: 0.02
+  fatal_fail_rate: 0.0
+  preempt_interval_s: 600
+  preempt_fraction: 0.02

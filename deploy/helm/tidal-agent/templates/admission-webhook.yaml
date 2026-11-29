@@ -1,0 +1,292 @@
+{{- if .Values.admissionWebhook.enabled }}
+{{- $w := .Values.admissionWebhook }}
+{{- $name := $w.name }}
+{{- $ns := .Values.namespace }}
+{{- $certManager := eq $w.tls.mode "certManager" }}
+{{- if and (not $certManager) (not $w.tls.caBundle) }}
+{{- fail "admissionWebhook.tls.caBundle is required when admissionWebhook.tls.mode=existingSecret" }}
+{{- end }}
+{{- if $certManager }}
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $w.tls.secretName }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" $name) | nindent 4 }}
+spec:
+  secretName: {{ $w.tls.secretName }}
+  duration: {{ $w.tls.duration }}
+  renewBefore: {{ $w.tls.renewBefore }}
+  issuerRef:
+    {{- toYaml $w.tls.issuerRef | nindent 4 }}
+  dnsNames:
+    - {{ $name }}
+    - {{ $name }}.{{ $ns }}
+    - {{ $name }}.{{ $ns }}.svc
+    - {{ $name }}.{{ $ns }}.svc.cluster.local
+---
+{{- end }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" $name) | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "tidal.selectorLabels" (dict "root" $ "name" $name) | nindent 4 }}
+  ports:
+    - name: https
+      port: 443
+      targetPort: https
+      protocol: TCP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" $name) | nindent 4 }}
+spec:
+  replicas: {{ $w.replicas }}
+  selector:
+    matchLabels:
+      {{- include "tidal.selectorLabels" (dict "root" $ "name" $name) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "tidal.selectorLabels" (dict "root" $ "name" $name) | nindent 8 }}
+        app.kubernetes.io/part-of: tidal-agent
+    spec:
+      automountServiceAccountToken: false
+      priorityClassName: {{ $w.priorityClassName }}
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        {{- toYaml .Values.global.podSecurityContext | nindent 8 }}
+      imagePullSecrets:
+        {{- range .Values.global.imagePullSecrets }}
+        - name: {{ . }}
+        {{- end }}
+      nodeSelector:
+        {{- toYaml .Values.nodeSelector | nindent 8 }}
+      tolerations:
+        {{- toYaml .Values.tolerations | nindent 8 }}
+      {{- if .Values.global.topologySpread.enabled }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              {{- include "tidal.selectorLabels" (dict "root" $ "name" $name) | nindent 14 }}
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "tidal.selectorLabels" (dict "root" $ "name" $name) | nindent 14 }}
+      {{- end }}
+      containers:
+        - name: admission-webhook
+          image: {{ include "tidal.image" (dict "root" $ "image" $w.image "fallback" .Values.images.admissionWebhook) }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          command: ["python", "-m", "services.admissionwebhook.main"]
+          ports:
+            - name: https
+              containerPort: {{ $w.port }}
+              protocol: TCP
+          env:
+            - {name: TIDAL_ADMISSION_PORT, value: {{ $w.port | quote }}}
+            - {name: TIDAL_ADMISSION_TLS_CERT_FILE, value: /tls/tls.crt}
+            - {name: TIDAL_ADMISSION_TLS_KEY_FILE, value: /tls/tls.key}
+            - {name: TIDAL_ADMISSION_HARBOR_URL, value: {{ $w.harbor.baseUrl | quote }}}
+            {{- if $w.harbor.project }}
+            - {name: TIDAL_ADMISSION_HARBOR_PROJECT, value: {{ $w.harbor.project | quote }}}
+            {{- end }}
+            {{- if $w.harbor.authSecretName }}
+            - name: TIDAL_ADMISSION_HARBOR_AUTH
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $w.harbor.authSecretName }}
+                  key: {{ $w.harbor.authSecretKey }}
+            {{- end }}
+            - {name: TIDAL_ADMISSION_ALLOWED_REGISTRIES, value: {{ join "," $w.registries.allowed | quote }}}
+            - {name: TIDAL_ADMISSION_REQUIRE_DIGEST, value: {{ $w.registries.requireDigest | quote }}}
+            - {name: TIDAL_ADMISSION_REQUIRE_SIGNATURE, value: {{ $w.registries.requireSignature | quote }}}
+            - {name: TIDAL_ADMISSION_MAX_IMAGES, value: {{ $w.maxImages | quote }}}
+            - {name: TIDAL_ADMISSION_SCAN_REQUIRE_SCANNED, value: {{ $w.scan.requireScanned | quote }}}
+            - {name: TIDAL_ADMISSION_SCAN_MAX_CRITICAL, value: {{ $w.scan.maxCritical | quote }}}
+            - {name: TIDAL_ADMISSION_SCAN_MAX_HIGH, value: {{ $w.scan.maxHigh | quote }}}
+            {{- if not (kindIs "invalid" $w.scan.maxMedium) }}
+            - {name: TIDAL_ADMISSION_SCAN_MAX_MEDIUM, value: {{ $w.scan.maxMedium | quote }}}
+            {{- end }}
+            - {name: TIDAL_ADMISSION_SCAN_ALLOWED_STATUSES, value: {{ $w.scan.allowedStatuses | quote }}}
+            - {name: TIDAL_ADMISSION_SCAN_CACHE_TTL_S, value: {{ $w.scan.cacheTtlSeconds | quote }}}
+            - {name: TIDAL_ADMISSION_EXEMPT_NAMESPACES, value: {{ join "," $w.exemptNamespaces | quote }}}
+            - {name: TIDAL_ADMISSION_COSIGN_BINARY, value: {{ $w.signature.binary | quote }}}
+            - {name: TIDAL_ADMISSION_COSIGN_TIMEOUT_S, value: {{ $w.signature.timeoutSeconds | quote }}}
+            {{- if $w.registries.requireSignature }}
+            - {name: TIDAL_ADMISSION_COSIGN_KEY_FILE, value: /etc/cosign/cosign.pub}
+            {{- end }}
+          resources:
+            {{- toYaml $w.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.global.containerSecurityContext | nindent 12 }}
+          startupProbe:
+            httpGet: {path: /healthz, port: https, scheme: HTTPS}
+            periodSeconds: 2
+            timeoutSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: {path: /healthz, port: https, scheme: HTTPS}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: {path: /readyz, port: https, scheme: HTTPS}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 5"]
+          volumeMounts:
+            - {name: tls, mountPath: /tls, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+            {{- if $w.registries.requireSignature }}
+            - {name: cosign-key, mountPath: /etc/cosign, readOnly: true}
+            {{- end }}
+      volumes:
+        - name: tls
+          secret:
+            secretName: {{ $w.tls.secretName }}
+        - name: tmp
+          emptyDir: {}
+        {{- if $w.registries.requireSignature }}
+        - name: cosign-key
+          secret:
+            secretName: {{ $w.signature.publicKeySecretName }}
+            items:
+              - {key: {{ $w.signature.publicKeySecretKey }}, path: cosign.pub}
+        {{- end }}
+---
+{{- if $w.podDisruptionBudget.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" $name) | nindent 4 }}
+spec:
+  minAvailable: {{ $w.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "tidal.selectorLabels" (dict "root" $ "name" $name) | nindent 6 }}
+---
+{{- end }}
+{{- if .Values.serviceMonitor.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ $name }}-monitor
+  namespace: {{ $ns }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" $name) | nindent 4 }}
+    {{- toYaml .Values.serviceMonitor.labels | nindent 4 }}
+spec:
+  namespaceSelector:
+    matchNames:
+      - {{ $ns }}
+  selector:
+    matchLabels:
+      {{- include "tidal.selectorLabels" (dict "root" $ "name" $name) | nindent 6 }}
+  endpoints:
+    - port: https
+      scheme: https
+      path: /metrics
+      interval: {{ .Values.serviceMonitor.interval }}
+      scrapeTimeout: 10s
+      tlsConfig:
+        insecureSkipVerify: true
+---
+{{- end }}
+{{- if $w.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" $name) | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "tidal.selectorLabels" (dict "root" $ "name" $name) | nindent 6 }}
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        {{- range $w.networkPolicy.apiserverCIDRs }}
+        - ipBlock:
+            cidr: {{ . }}
+        {{- end }}
+      ports:
+        - {protocol: TCP, port: {{ $w.port }}}
+---
+{{- end }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: tidal-image-admission
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" $name) | nindent 4 }}
+  {{- if $certManager }}
+  annotations:
+    cert-manager.io/inject-ca-from: {{ $ns }}/{{ $w.tls.secretName }}
+  {{- end }}
+webhooks:
+  - name: image-admission.tidal.io
+    admissionReviewVersions: ["v1"]
+    sideEffects: None
+    failurePolicy: {{ $w.failurePolicy }}
+    matchPolicy: Equivalent
+    timeoutSeconds: {{ $w.timeoutSeconds }}
+    clientConfig:
+      service:
+        name: {{ $name }}
+        namespace: {{ $ns }}
+        path: /validate
+        port: 443
+      {{- if and (not $certManager) $w.tls.caBundle }}
+      caBundle: {{ $w.tls.caBundle }}
+      {{- end }}
+    rules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods", "replicationcontrollers"]
+        scope: Namespaced
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["deployments", "replicasets", "statefulsets", "daemonsets"]
+        scope: Namespaced
+      - apiGroups: ["batch"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["jobs", "cronjobs"]
+        scope: Namespaced
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values:
+            {{- toYaml (append $w.exemptNamespaces .Values.namespace | uniq) | nindent 12 }}
+{{- end }}

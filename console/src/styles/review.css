@@ -1,0 +1,451 @@
+/* 自主审核工作台：队列概览、命令栏、产物卡片、diff 与反馈。 */
+
+.review-workbench {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.review-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.review-stat {
+  position: relative;
+  overflow: hidden;
+  padding: 14px 16px;
+  border: 1px solid var(--ta-border);
+  border-radius: var(--ta-radius-lg);
+  background: var(--ta-surface);
+  box-shadow: var(--ta-shadow-card);
+}
+
+.review-stat::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--ta-primary);
+  opacity: 0.75;
+}
+
+.review-stat--risk::before {
+  background: var(--ta-warning);
+}
+
+.review-stat--selected::before {
+  background: var(--ta-success);
+}
+
+.review-stat__label {
+  margin: 0;
+  color: var(--ta-text-secondary);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.review-stat__value {
+  margin: 6px 0 0;
+  color: var(--ta-text);
+  font-size: 26px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.review-stat__hint {
+  margin: 4px 0 0;
+  color: var(--ta-text-tertiary);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.review-command {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--ta-border);
+  border-radius: var(--ta-radius-lg);
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: var(--ta-shadow-card);
+  backdrop-filter: saturate(1.2) blur(8px);
+}
+
+.review-command__spacer {
+  flex: 1 1 12px;
+}
+
+.review-command__count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  color: var(--ta-primary-strong);
+  background: var(--ta-primary-soft);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.review-select-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ta-text-secondary);
+  font-size: 12px;
+}
+
+.review-search {
+  width: 190px;
+}
+
+.review-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+
+.review-grid > * {
+  min-width: 0;
+}
+
+.review-card {
+  height: 100%;
+  border-color: var(--ta-border);
+  transition:
+    box-shadow var(--ta-motion-base) var(--ta-ease),
+    border-color var(--ta-motion-base) var(--ta-ease),
+    transform var(--ta-motion-base) var(--ta-ease);
+}
+
+.review-card:hover {
+  border-color: #cfe0e5;
+  box-shadow: var(--ta-shadow-raised);
+}
+
+.review-card--selected {
+  border-color: var(--ta-primary);
+  box-shadow: 0 0 0 3px rgba(14, 116, 144, 0.12), var(--ta-shadow-card);
+}
+
+.review-card .ant-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  min-width: 0;
+}
+
+.review-card .ant-card-head {
+  min-height: 48px;
+}
+
+.review-card .ant-card-head-title {
+  min-width: 0;
+}
+
+.review-card__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.review-card__title-text {
+  overflow: hidden;
+  color: var(--ta-text);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+  color: var(--ta-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.review-card__meta > * {
+  min-width: 0;
+}
+
+.review-card__section {
+  min-width: 0;
+}
+
+.review-card__label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  color: var(--ta-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.review-card__ai {
+  padding: 10px 12px;
+  border-left: 3px solid var(--ta-accent);
+  border-radius: 0 var(--ta-radius) var(--ta-radius) 0;
+  color: var(--ta-text);
+  background: var(--ta-sunken);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.review-card__artifact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.review-card__artifact code {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-family: var(--ta-font-mono);
+  font-size: 11px;
+}
+
+.review-card__feedback {
+  color: var(--ta-danger);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.review-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--ta-border);
+}
+
+.review-card__actions .ant-btn {
+  min-height: 30px;
+}
+
+.review-card__actions .ant-btn-primary {
+  margin-left: auto;
+}
+
+.review-receipt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid #bbf7d0;
+  border-radius: var(--ta-radius);
+  background: #f0fdf4;
+  font-size: 12px;
+}
+
+.review-receipt--failed {
+  border-color: #ffccc7;
+  background: #fff1f0;
+}
+
+/* Diff / 产物预览：等宽、行号、+/− 语义色。 */
+.diff-preview {
+  margin: 0;
+  padding: 6px 0;
+  overflow: auto;
+  border: 1px solid var(--ta-border);
+  border-radius: var(--ta-radius);
+  background: #fbfcfd;
+  font-family: var(--ta-font-mono);
+  font-size: 12px;
+  line-height: 1.65;
+  tab-size: 2;
+}
+
+.diff-line {
+  display: flex;
+  min-width: max-content;
+}
+
+.diff-line__num {
+  flex: 0 0 42px;
+  width: 42px;
+  padding: 0 8px;
+  color: var(--ta-text-tertiary);
+  text-align: right;
+  user-select: none;
+  border-right: 1px solid rgba(16, 42, 51, 0.06);
+}
+
+.diff-line__text {
+  padding: 0 10px;
+  white-space: pre;
+}
+
+.diff-line--add {
+  color: #116329;
+  background: #e6ffec;
+}
+
+.diff-line--add .diff-line__num {
+  color: #1f7a3a;
+}
+
+.diff-line--del {
+  color: #a40e26;
+  background: #ffebe9;
+}
+
+.diff-line--del .diff-line__num {
+  color: #a40e26;
+}
+
+.diff-line--meta {
+  color: #0550ae;
+  background: #f2f7fb;
+}
+
+.diff-line--context {
+  color: var(--ta-text);
+}
+
+.diff-preview__toggle {
+  margin-top: 4px;
+  padding-inline: 0;
+}
+
+/* 批量采纳确认。 */
+.review-batch {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.review-batch__list {
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+  border: 1px solid var(--ta-border);
+  border-radius: var(--ta-radius);
+}
+
+.review-batch__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--ta-border);
+  font-size: 13px;
+}
+
+.review-batch__item:last-child {
+  border-bottom: 0;
+}
+
+.review-batch__summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--ta-text-secondary);
+  font-size: 12px;
+}
+
+/* 反馈表单：星级与快速人时 chip。 */
+.feedback-hours-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: -4px 0 8px;
+}
+
+.feedback-hours-chips .ant-btn {
+  height: 26px;
+  padding-inline: 10px;
+  font-size: 12px;
+}
+
+.feedback-modal__lead {
+  margin: 0 0 14px;
+  color: var(--ta-text-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* 审核详情抽屉。 */
+.review-detail .ant-drawer-body {
+  background: var(--ta-canvas);
+}
+
+.review-detail__section {
+  padding: 14px 16px;
+  border: 1px solid var(--ta-border);
+  border-radius: var(--ta-radius-lg);
+  background: var(--ta-surface);
+}
+
+.review-detail__section + .review-detail__section {
+  margin-top: 12px;
+}
+
+.review-detail__title {
+  margin: 0 0 10px;
+  color: var(--ta-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+@media (max-width: 1200px) {
+  .review-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+  .review-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .review-command {
+    position: static;
+  }
+
+  .review-search {
+    width: 100%;
+  }
+}
+.review-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.review-card__badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}

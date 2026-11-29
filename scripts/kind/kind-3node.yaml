@@ -1,0 +1,79 @@
+# Three-node kind cluster used for the multi-node / Kueue scale evidence.
+#
+# Topology: 1 control-plane (unschedulable for workloads via the default
+# control-plane taint) + 2 workers.  The workers are labelled as the simulated
+# "idle GPU node" pool: 2 CPU per worker is reserved through kubeReserved /
+# systemReserved to model the CPU headroom that stays with inference on a real
+# GPU node during the night batch window.
+#
+# The node image is pinned to the DaoCloud mirror because registry.k8s.io is
+# not reliably reachable from this host:
+#   docker.m.daocloud.io/kindest/node:v1.31.0
+#
+# Control-plane flags mirror the production tuning baseline documented in
+# plans/research/02-k8s-gpu-scheduling.md §2.5 (apiserver inflight limits,
+# watch caches, Job controller concurrency) so the measurements exercise the
+# same knobs that would be used at 1,250-node scale.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: tidal-scale
+nodes:
+  - role: control-plane
+    image: __KIND_NODE_IMAGE__
+    kubeadmConfigPatches:
+      - |
+        kind: ClusterConfiguration
+        apiServer:
+          extraArgs:
+            max-requests-inflight: "3000"
+            max-mutating-requests-inflight: "1000"
+            watch-cache-sizes: "pods#5000,jobs#2000"
+            default-watch-cache-size: "200"
+            event-ttl: "1h"
+        controllerManager:
+          extraArgs:
+            concurrent-job-syncs: "50"
+            concurrent-gc-syncs: "30"
+            terminated-pod-gc-threshold: "5000"
+            kube-api-qps: "100"
+            kube-api-burst: "200"
+        scheduler:
+          extraArgs:
+            kube-api-qps: "200"
+            kube-api-burst: "400"
+  - role: worker
+    image: __KIND_NODE_IMAGE__
+    labels:
+      tidal.io/pool: idle-gpu
+      tidal.io/agent-allowed: "true"
+      tidal.io/gpu-sim: "true"
+    kubeadmConfigPatches:
+      - |
+        kind: JoinConfiguration
+        nodeRegistration:
+          kubeletExtraArgs:
+            max-pods: "300"
+            node-status-update-frequency: "30s"
+            kube-api-qps: "50"
+            kube-api-burst: "100"
+            kube-reserved: "cpu=1500m,memory=1Gi,ephemeral-storage=2Gi"
+            system-reserved: "cpu=500m,memory=512Mi"
+            eviction-hard: "memory.available<5%,nodefs.available<10%"
+  - role: worker
+    image: __KIND_NODE_IMAGE__
+    labels:
+      tidal.io/pool: idle-gpu
+      tidal.io/agent-allowed: "true"
+      tidal.io/gpu-sim: "true"
+    kubeadmConfigPatches:
+      - |
+        kind: JoinConfiguration
+        nodeRegistration:
+          kubeletExtraArgs:
+            max-pods: "300"
+            node-status-update-frequency: "30s"
+            kube-api-qps: "50"
+            kube-api-burst: "100"
+            kube-reserved: "cpu=1500m,memory=1Gi,ephemeral-storage=2Gi"
+            system-reserved: "cpu=500m,memory=512Mi"
+            eviction-hard: "memory.available<5%,nodefs.available<10%"

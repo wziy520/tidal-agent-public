@@ -1,0 +1,13 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tidal-watchdog
+  namespace: tidal-system
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: tidal-watchdog
+          env:
+            - {name: TIDAL_WATCHDOG_SHADOW_MODE, value: "true"}

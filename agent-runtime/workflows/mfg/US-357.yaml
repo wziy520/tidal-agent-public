@@ -1,0 +1,158 @@
+id: US-357
+title: 简历批量初筛与岗位匹配摘要
+task_type: doc
+domain_cell: corp
+priority: P0
+clearance: L3
+window: corp-window
+version: 1
+checkpoint: step-level(per_position)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - corp
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    resume_pack_uri:
+      type: string
+      format: uri
+    job_requirements_ref:
+      type: string
+    positions:
+      type: array
+      items:
+        type: string
+    anonymize_level:
+      type: string
+      enum:
+      - code_id
+      default: code_id
+    human_confirm:
+      type: boolean
+      default: true
+  required:
+  - project_space
+  - domain_cell
+  - resume_pack_uri
+  - job_requirements_ref
+  - positions
+  additionalProperties: true
+context_refs:
+- snapshot:${resume_pack_uri}
+- mcp:hr#get_jobs
+- mcp:ats#get_positions
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - resumes
+  - jobs
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+    anonymize: ${anonymize_level}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - shortlist.xlsx
+  - match-reasons.json
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: resume_screen
+  fan_out: positions
+  inputs:
+    resumes: s1.resumes
+    jobs: s1.jobs
+    human_confirm: ${human_confirm}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - screen-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - match-reasons.json
+    prompt: 只提供排序建议，最终约面人工确认并记录 override；信息不足不直接淘汰
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - shortlist.xlsx
+    - screen-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

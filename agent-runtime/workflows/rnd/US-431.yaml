@@ -1,0 +1,93 @@
+id: US-431
+title: 崩溃日志聚类与归因（APP）
+task_type: data
+priority: P1
+params_schema:
+  time_window_days:
+    type: int
+    default: 7
+    le: 30
+  versions:
+    type: list[str]
+    max: 20
+  max_clusters:
+    type: int
+    default: 20
+context_refs:
+- mcp://M-10/crash-platform/issues?days=${time_window_days}&redact=true
+- mcp://M-01/git/release-tags?versions=${versions}&meta_only=true
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - crash_rows
+  - release_meta
+  retry: 2
+  ckpt: false
+  in:
+    time_window_days: ${time_window_days}
+    versions: ${versions}
+- id: s2
+  type: crash_cluster
+  uses: domain.crash_cluster
+  out:
+  - clusters_json
+  - commit_links
+  retry: 1
+  ckpt: per version
+  args:
+    mode: app
+  needs:
+  - s1
+  in:
+    crash_rows: ${crash_rows}
+    release_meta: ${release_meta}
+    max_clusters: ${max_clusters}
+- id: s3
+  type: llm_infer
+  uses: common.llm_infer
+  needs:
+  - s2
+  out:
+  - attribution_md
+  retry: 2
+  ckpt: true
+  in:
+    clusters_json: ${clusters_json}
+    commit_links: ${commit_links}
+    prompt: 基于上游输入生成 attribution_md；仅引用给定材料，禁止臆造数据。
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    clusters_json: ${clusters_json}
+    attribution_md: ${attribution_md}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+clearance: L2
+domains:
+- software
+checkpoint: 按版本检查点；设备标识哈希化后方可落产物

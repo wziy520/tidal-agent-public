@@ -1,0 +1,172 @@
+id: US-350
+title: 布局优化与精益案例检索
+task_type: review
+domain_cell: mfg
+priority: P1
+clearance: L2
+window: mfg-lowpeak
+version: 1
+checkpoint: step-level(per_layout)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - mfg
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    layout_cad_uri:
+      type: string
+      format: uri
+    wip_ref:
+      type: string
+    logistics_volume_ref:
+      type: string
+    case_scope:
+      type: string
+    fire_code_ref:
+      type: string
+  required:
+  - project_space
+  - domain_cell
+  - layout_cad_uri
+  - wip_ref
+  - logistics_volume_ref
+  - case_scope
+  - fire_code_ref
+  additionalProperties: true
+context_refs:
+- snapshot:${layout_cad_uri}
+- mcp:cad#get_layout
+- mcp:mes#get_wip
+- mcp:knowledgebase#search
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - layout
+  - wip
+  - logistics
+  - cases
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - layout-options.md
+  checkpoint: false
+  retry: 2
+  type: domain
+  uses: layout_optimization
+  inputs:
+    layout: s1.layout
+    wip: s1.wip
+    logistics: s1.logistics
+    fire_code: ${fire_code_ref}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - lean-cases.xlsx
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: benchmark_matrix
+  inputs:
+    profile: lean_case
+    cases: s1.cases
+    scope: ${case_scope}
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - layout-narrative.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - layout-options.md
+    - lean-cases.xlsx
+    prompt: 3 套候选含搬运距离/面积/投资；消防净宽强制校验，标不合规项
+- id: s5
+  depends_on:
+  - s4
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - layout-options.md
+    - lean-cases.xlsx
+    - layout-narrative.md
+- id: s6
+  depends_on:
+  - s5
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+- kind: file_sync
+  path_prefix: u/US-350
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

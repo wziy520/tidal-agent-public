@@ -1,0 +1,10 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Staging/prod shared hardening + observability objects.  Dev deliberately
+# omits this directory (no NetworkPolicy/PDB/ServiceMonitor/Ingress).
+resources:
+  - networkpolicy.yaml
+  - pdb.yaml
+  - servicemonitors.yaml
+  - ingress.yaml
+  - dr.yaml

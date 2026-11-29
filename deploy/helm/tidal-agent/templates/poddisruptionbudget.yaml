@@ -1,0 +1,17 @@
+{{- if .Values.podDisruptionBudget.enabled }}
+{{- range $name := list "tidal-apiserver" "tidal-scheduler" "tidal-runner" "tidal-watchdog" "tidal-model-gateway" "tidal-mcp-gateway" }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Values.namespace }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" $name) | nindent 4 }}
+spec:
+  minAvailable: {{ $.Values.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "tidal.selectorLabels" (dict "root" $ "name" $name) | nindent 6 }}
+---
+{{- end }}
+{{- end }}

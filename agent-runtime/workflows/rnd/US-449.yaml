@@ -1,0 +1,90 @@
+id: US-449
+title: 认证标准差距分析
+task_type: review
+priority: P1
+params_schema:
+  target_markets:
+    type: list[enum]
+    min: 1
+    max: 10
+  standard_versions:
+    type: dict
+  evidence_pack_ref:
+    type: mcp_ref
+context_refs:
+- mcp://M-16/compliance/standards?markets=${target_markets}&versions=${standard_versions}
+- mcp://M-04/plm/evidence-packs/${evidence_pack_ref}
+steps:
+- id: s1
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - standard_rows
+  - evidence_rows
+  retry: 2
+  ckpt: false
+  in:
+    target_markets: ${target_markets}
+    standard_versions: ${standard_versions}
+    evidence_pack_ref: ${evidence_pack_ref}
+- id: s2
+  type: cert_gap_analysis
+  uses: domain.cert_gap_analysis
+  out:
+  - gap_matrix_json
+  retry: 1
+  ckpt: per standard
+  needs:
+  - s1
+  in:
+    standard_rows: ${standard_rows}
+    evidence_rows: ${evidence_rows}
+- id: s3
+  type: llm_infer
+  uses: common.llm_infer
+  needs:
+  - s2
+  out:
+  - gap_report_md
+  - retest_suggestions
+  retry: 2
+  ckpt: true
+  in:
+    gap_matrix_json: ${gap_matrix_json}
+    prompt: 基于上游输入生成 gap_report_md；仅引用给定材料，禁止臆造数据。
+- id: s4
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s3
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    gap_matrix_json: ${gap_matrix_json}
+    gap_report_md: ${gap_report_md}
+    retest_suggestions: ${retest_suggestions}
+- id: s5
+  type: notify
+  uses: common.notify
+  needs:
+  - s4
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - gate.blocked
+  channels:
+  - inapp
+clearance: L2
+domains:
+- verification
+checkpoint: 按标准检查点；证据过期提示更新，不默认有效

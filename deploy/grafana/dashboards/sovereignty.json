@@ -1,0 +1,79 @@
+{
+  "uid": "tidal-sovereignty",
+  "title": "TidalAgent / 04 数据主权",
+  "schemaVersion": 39,
+  "refresh": "1m",
+  "time": {"from": "now-24h", "to": "now"},
+  "templating": {
+    "list": [
+      {"name": "cluster", "type": "query", "query": "label_values(up, cluster)"},
+      {"name": "tenant", "type": "query", "query": "label_values(tidal_egress_denied_total, tenant)"},
+      {"name": "window", "type": "custom", "options": ["current", "last-night", "7d"]}
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Egress denied rate by layer/reason",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {"expr": "sum by (layer, reason) (rate(egress_denied_total[5m]))", "legendFormat": "{{layer}} / {{reason}}"}
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "External DNS resolutions (must stay 0)",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {"expr": "sum(rate(dns_external_resolution_total[5m]))", "legendFormat": "external resolutions"}
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Rejected model endpoints",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {"expr": "sum(rate(model_endpoint_rejected_total[5m]))", "legendFormat": "rejected"}
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Audit anchor age (hours)",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {"expr": "max(audit_anchor_age_seconds) / 3600", "legendFormat": "anchor age"}
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Policy decisions (deny / hard deny)",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {"expr": "sum by (result) (rate(policy_decisions_total[5m]))", "legendFormat": "{{result}}"}
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Policy bundle age (hours)",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {"expr": "max(policy_bundle_age_seconds) / 3600", "legendFormat": "bundle age"}
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Audit verify duration p95",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {"expr": "histogram_quantile(0.95, sum by (le) (rate(audit_verify_duration_seconds_bucket[5m])))", "legendFormat": "p95"}
+      ]
+    }
+  ]
+}

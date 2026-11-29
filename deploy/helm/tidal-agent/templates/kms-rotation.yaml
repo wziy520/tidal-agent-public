@@ -1,0 +1,61 @@
+{{- $security := .Values.security | default dict }}
+{{- $kms := $security.kms | default dict }}
+{{- $rotation := $kms.rotation | default dict }}
+{{- if and ($rotation.enabled | default false) (eq ($kms.provider | default "vault") "vault") }}
+{{- $vault := $kms.vault | default dict }}
+# D4: scheduled Vault transit key rotation.  Old audit anchors keep verifying
+# because signatures embed the key version (see tidal/adapters/kms.py).
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: tidal-kms-rotate
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" "tidal-kms-rotate") | nindent 4 }}
+spec:
+  schedule: {{ $rotation.schedule | default "0 3 1 * *" | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: tidal-kms-rotate
+            app.kubernetes.io/instance: {{ .Release.Name }}
+            app.kubernetes.io/part-of: tidal-agent
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: rotate
+              image: {{ $rotation.image | default "hashicorp/vault:1.18" | quote }}
+              imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+              command: ["/bin/sh", "-c"]
+              args:
+                - >-
+                  vault write -f "{{ $vault.mount | default "transit" }}/keys/{{ $vault.keyName | default "tidal-audit-merkle" }}/rotate"
+              env:
+                - name: VAULT_ADDR
+                  value: {{ $vault.addr | default "https://vault.internal:8200" | quote }}
+                - name: VAULT_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ .Values.secrets.existingSecret | quote }}
+                      key: {{ $vault.tokenSecretKey | default "vault-token" }}
+                - name: VAULT_SKIP_VERIFY
+                  value: {{ $kms.vaultSkipVerify | default false | quote }}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests: {cpu: 50m, memory: 64Mi}
+                limits: {cpu: 200m, memory: 128Mi}
+{{- end }}

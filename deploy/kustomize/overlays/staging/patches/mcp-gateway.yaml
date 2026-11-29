@@ -1,0 +1,13 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tidal-mcp-gateway
+  namespace: tidal-system
+spec:
+  template:
+    spec:
+      containers:
+        - name: tidal-mcp-gateway
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {cpu: "1", memory: 1Gi}

@@ -1,0 +1,92 @@
+id: code-review-mr
+title: 代码 Review 楔子（git_clone → llm_review → risk_flag → artifact → 待审）
+task_type: review
+priority: P0
+params_schema:
+  repo_url:
+    type: string
+  ref:
+    type: string
+    default: main
+  rules:
+    type: list[str]
+    min: 1
+    max: 20
+  output_format:
+    type: enum
+    default: both
+context_refs:
+- mcp://M-01/git/repos/${repo_url}?ref=${ref}&ro=true
+steps:
+- id: git_clone
+  type: git_clone
+  uses: common.git_clone
+  out:
+  - workspace
+  retry: 2
+  ckpt: false
+  in:
+    repo: ${repo_url}
+- id: llm_review
+  type: llm_infer
+  uses: common.llm_infer
+  needs:
+  - git_clone
+  out:
+  - review_md
+  retry: 2
+  ckpt: true
+  in:
+    prompt: 基于 git_clone 的 diff 与 rules 生成 review_md；只引用给定材料，禁止臆造。
+    workspace: ${workspace}
+    rules: ${rules}
+- id: risk_flag
+  type: llm_infer
+  uses: common.llm_infer
+  needs:
+  - llm_review
+  out:
+  - risk_flag
+  retry: 1
+  ckpt: false
+  in:
+    prompt: 根据 review_md 输出 high/medium/low 风险标记与依据；只引用给定材料。
+    review_md: ${review_md}
+- id: artifact
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - llm_review
+  - risk_flag
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    review_md: ${review_md}
+    risk_flag: ${risk_flag}
+- id: notify
+  type: notify
+  uses: common.notify
+  needs:
+  - artifact
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+- git_push
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - review.ready
+  channels:
+  - im
+  - inapp
+clearance: L2
+domains:
+- software
+checkpoint: 按文件检查点；产物入自主审核工作台，用户采纳后才建 MR / 同步

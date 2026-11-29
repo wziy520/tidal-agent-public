@@ -1,0 +1,96 @@
+id: US-210
+title: 文档站死链与术语一致性周巡检
+task_type: review
+domain_cell: periodic
+priority: P1
+clearance: L2
+window: periodic-window
+version: 2
+checkpoint: step-level(per_run)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+    domain_cell:
+      type: string
+    rules:
+      type: array
+      items:
+        type: string
+    doc_kind:
+      type: string
+    scope:
+      type: string
+    terminology_glossary:
+      type: string
+  additionalProperties: true
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - docs-pages.json
+  checkpoint: true
+  retry: 2
+  type: data_query
+  inputs:
+    sql: SELECT page_id, url, title, anchor_count, broken_anchor_count, updated_at FROM docs.pages ORDER BY url
+    max_rows: 2000
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - term-usage.json
+  checkpoint: true
+  retry: 2
+  type: data_query
+  inputs:
+    sql: SELECT term, canonical, occurrences, last_changed_at FROM docs.terms ORDER BY term
+    max_rows: 1000
+- id: s3
+  depends_on:
+  - s1
+  - s2
+  outputs:
+  - dead-link-report.md
+  - dead-link-count.json
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    prompt: 基于文档站索引 ${s1.row_count} 个页面与 ${s2.row_count} 条术语记录，统计死链数量、断锚点数量、术语漂移项，逐条给出修复清单，并写明环比上周的变化。
+    artifacts:
+    - docs-pages.json
+    - term-usage.json
+    temperature: 0.0
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - dead-link-report.md
+    - dead-link-count.json
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+- kind: file_sync
+  path_prefix: periodic/US-210
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

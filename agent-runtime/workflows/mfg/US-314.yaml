@@ -1,0 +1,168 @@
+id: US-314
+title: 基于需求与 diff 生成测试用例草案
+task_type: code_dev
+domain_cell: rnd
+priority: P1
+clearance: L3
+window: rnd-default
+version: 1
+checkpoint: step-level(per_requirement)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - rnd
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    requirement_ids:
+      type: array
+      items:
+        type: string
+      minItems: 1
+      maxItems: 50
+    diff_uri:
+      type: string
+      format: uri
+    test_level:
+      type: string
+      enum:
+      - unit
+      - integration
+      - system
+      default: system
+    include_asil:
+      type: boolean
+      default: true
+    cases_per_requirement:
+      type: integer
+      minimum: 2
+      maximum: 10
+      default: 3
+  required:
+  - project_space
+  - domain_cell
+  - requirement_ids
+  - diff_uri
+  additionalProperties: true
+context_refs:
+- snapshot:${diff_uri}
+- mcp:alm#get_requirement
+- mcp:gitlab#get_diff
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - requirements
+  - diff
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - testcases.md
+  - coverage-map.csv
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: testcase_draft
+  fan_out: requirement_ids
+  inputs:
+    req: s1.requirements
+    diff: s1.diff
+    level: ${test_level}
+    n: ${cases_per_requirement}
+    asil: ${include_asil}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - case-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - testcases.md
+    prompt: 重构无行为变化标低增量价值；ASIL 标注需功能安全评审
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - testcases.md
+    - coverage-map.csv
+    - case-notes.md
+- id: s5
+  depends_on:
+  - s4
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+- kind: file_sync
+  path_prefix: u/US-314
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp

@@ -1,0 +1,45 @@
+groups:
+  - name: tidal-headroom
+    rules:
+      - alert: HeadroomLow
+        expr: (tidal_pool_headroom{pool="default"} < 0.15) and on() (tidal_window_open == 1)
+        for: 2m
+        labels: {severity: P1, service: watchdog}
+        annotations:
+          summary: "推理池 headroom 低于 θ_stop=0.15（窗口内），准入应已暂停"
+          runbook: "plans/specs/07-runbook.md#headroom-low"
+      - alert: TrainingHeadroomLow
+        expr: (tidal_pool_headroom{pool="training"} < 0.15) and on() (tidal_window_open == 1)
+        for: 2m
+        labels: {severity: P1, service: watchdog}
+        annotations:
+          summary: "训练池 headroom 低于 θ_stop=0.15，训练节点让路"
+          runbook: "plans/specs/07-runbook.md#headroom-low"
+      - alert: TrainingDataloaderStall
+        expr: max(tidal_training_dataloader_stall_seconds) > 2
+        for: 5m
+        labels: {severity: P2, service: watchdog}
+        annotations:
+          summary: "训练 dataloader 停顿 > 2s，检查存储/数据管线"
+          runbook: "plans/specs/07-runbook.md#headroom-low"
+      - alert: TrainingThroughputDegraded
+        expr: max(tidal_training_throughput_degradation_ratio) > 0.30
+        for: 10m
+        labels: {severity: P2, service: watchdog}
+        annotations:
+          summary: "训练吞吐劣化 > 30%，检查节点争用与 PSI"
+          runbook: "plans/specs/07-runbook.md#headroom-low"
+      - alert: HeadroomStale
+        expr: tidal_headroom_stale == 1
+        for: 2m
+        labels: {severity: P1, service: watchdog}
+        annotations:
+          summary: "headroom 数据过期，watchdog 已 fail-closed 暂停准入"
+          runbook: "plans/specs/07-runbook.md#watchdog-stale"
+      - alert: HeadroomCriticallyLow
+        expr: (tidal_pool_headroom{pool="default"} < 0.10) and on() (tidal_window_open == 1)
+        for: 1m
+        labels: {severity: P0, service: watchdog}
+        annotations:
+          summary: "headroom < 0.10，触发紧急抢占"
+          runbook: "plans/specs/07-runbook.md#emergency-preemption"

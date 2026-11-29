@@ -1,0 +1,178 @@
+id: US-360
+title: 物项分类与制裁名单筛查
+task_type: review
+domain_cell: corp
+priority: P1
+clearance: L4
+window: corp-window
+version: 1
+checkpoint: step-level(per_item)
+params_schema:
+  type: object
+  properties:
+    project_space:
+      type: string
+      minLength: 1
+    domain_cell:
+      type: string
+      enum:
+      - corp
+    data_labels:
+      type: array
+      items:
+        type: string
+        enum:
+        - public
+        - internal
+        - secret
+        - confidential
+        - top_secret
+      default:
+      - confidential
+    snapshot_uris:
+      type: array
+      items:
+        type: string
+        format: uri
+    deadline:
+      type:
+      - string
+      - 'null'
+      format: date-time
+    priority:
+      type: integer
+      minimum: 0
+      maximum: 100
+      default: 50
+    approval_refs:
+      type: array
+      items:
+        type: string
+    cost_center:
+      type:
+      - string
+      - 'null'
+    distribution:
+      type: array
+      items:
+        type: object
+    context_refs:
+      type: array
+      items:
+        type: string
+    item_ids:
+      type: array
+      items:
+        type: string
+      minItems: 1
+      maxItems: 500
+    destination_countries:
+      type: array
+      items:
+        type: string
+    end_user_ref:
+      type: string
+    sanctions_list_version:
+      type: string
+    block_on_hit:
+      type: boolean
+      default: true
+  required:
+  - project_space
+  - domain_cell
+  - item_ids
+  - destination_countries
+  - end_user_ref
+  - sanctions_list_version
+  additionalProperties: false
+context_refs:
+- mcp:ec#classify
+- mcp:ec#screen_party
+- mcp:erp#get_item
+- mcp:plm#get_item
+steps:
+- id: s1
+  depends_on: []
+  outputs:
+  - items
+  - parties
+  checkpoint: true
+  retry: 2
+  type: fetch_context
+  inputs:
+    refs: ${context_refs}
+    no_egress: true
+    isolated_tenant: true
+- id: s2
+  depends_on:
+  - s1
+  outputs:
+  - ec-screening.xlsx
+  checkpoint: true
+  retry: 2
+  type: domain
+  uses: export_control_review
+  fan_out: item_ids
+  inputs:
+    mode: classify
+    items: s1.items
+    countries: ${destination_countries}
+    end_user: s1.parties
+    list_version: ${sanctions_list_version}
+- id: s3
+  depends_on:
+  - s2
+  outputs:
+  - block_or_pass
+  checkpoint: true
+  retry: 2
+  type: approval_gate
+  inputs:
+    policy: dual_control
+    note: 命中制裁名单立即阻断并告警
+    approvers:
+    - role:export-control-officer
+    - role:security-officer
+    action: US-360-release
+- id: s4
+  depends_on:
+  - s3
+  outputs:
+  - ec-notes.md
+  checkpoint: true
+  retry: 2
+  type: llm_infer
+  inputs:
+    inputs:
+    - ec-screening.xlsx
+    prompt: ECCN/管制清单候选与依据；证据不足标需技术专家判定；绝密不导出
+- id: s5
+  depends_on:
+  - s4
+  outputs:
+  - artifact_manifest
+  checkpoint: true
+  retry: 2
+  type: artifact_collect
+  inputs:
+    artifacts:
+    - ec-screening.xlsx
+    - ec-notes.md
+- id: s6
+  depends_on:
+  - s5
+  outputs: []
+  checkpoint: true
+  retry: 2
+  type: notify
+  inputs:
+    event: task.succeeded
+distribution:
+- kind: console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  channels:
+  - inapp
+  - email

@@ -1,0 +1,108 @@
+id: US-415
+title: 夜间全量编译与静态分析
+task_type: code_eval
+priority: P0
+params_schema:
+  repo:
+    type: RepoRef
+  boards:
+    type: list[BoardRef]
+    min: 1
+    max: 32
+  toolchain:
+    type: str
+  misra_baseline:
+    type: ArtifactRef
+context_refs:
+- mcp://M-01/git/repos/${repo.url}?ref=${repo.ref}&ro=true
+- mcp://M-02/ci/toolchains?name=${toolchain}
+- mcp://M-03/artifacts/misra-baseline?uri=${misra_baseline}
+steps:
+- id: s1
+  type: git_clone
+  uses: common.git_clone
+  out:
+  - workspace
+  retry: 2
+  ckpt: false
+  in:
+    repo: ${repo}
+- id: s2
+  type: fetch_context
+  uses: common.fetch_context
+  out:
+  - toolchain_meta
+  - baseline
+  retry: 2
+  ckpt: false
+  needs:
+  - s1
+  in:
+    toolchain: ${toolchain}
+    misra_baseline: ${misra_baseline}
+- id: s3
+  type: firmware_build_matrix
+  uses: domain.firmware_build_matrix
+  needs:
+  - s1
+  - s2
+  out:
+  - build_results_jsonl
+  - logs
+  retry: 1
+  ckpt: per board
+  in:
+    workspace: ${workspace}
+    boards: ${boards}
+    toolchain_meta: ${toolchain_meta}
+- id: s4
+  type: code_run
+  uses: domain.misra_delta
+  needs:
+  - s3
+  out:
+  - new_violations_json
+  - summary_md
+  retry: 1
+  ckpt: true
+  in:
+    build_results_jsonl: ${build_results_jsonl}
+    logs: ${logs}
+    baseline: ${baseline}
+- id: s5
+  type: artifact_collect
+  uses: common.artifact_collect
+  needs:
+  - s4
+  out:
+  - manifest
+  retry: 2
+  ckpt: false
+  in:
+    build_results_jsonl: ${build_results_jsonl}
+    new_violations_json: ${new_violations_json}
+    summary_md: ${summary_md}
+- id: s6
+  type: notify
+  uses: common.notify
+  needs:
+  - s5
+  out: []
+  retry: 2
+  ckpt: false
+  in:
+    manifest: ${manifest}
+distribution:
+- console
+notification:
+  events:
+  - task.succeeded
+  - task.failed
+  - gate.blocked
+  channels:
+  - im
+  - inapp
+clearance: L2
+domains:
+- firmware
+checkpoint: 按板型检查点；同 SHA 幂等；仅列新增 MISRA 违规

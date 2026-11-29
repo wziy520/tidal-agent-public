@@ -1,0 +1,37 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: tidal-pg-daily
+  namespace: tidal-system
+  labels:
+    app.kubernetes.io/name: tidal-pg-daily
+    app.kubernetes.io/part-of: tidal-agent
+    tidal.io/role: backup
+  annotations:
+    tidal.io/retention-days: "30"
+spec:
+  schedule: "0 2 * * *"
+  immediate: true
+  backupOwnerReference: self
+  method: barmanObjectStore
+  cluster:
+    name: tidal-pg
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: tidal-pg-monthly
+  namespace: tidal-system
+  labels:
+    app.kubernetes.io/name: tidal-pg-monthly
+    app.kubernetes.io/part-of: tidal-agent
+    tidal.io/role: backup
+  annotations:
+    tidal.io/retention-days: "90"
+spec:
+  schedule: "0 3 1 * *"
+  immediate: false
+  backupOwnerReference: self
+  method: barmanObjectStore
+  cluster:
+    name: tidal-pg

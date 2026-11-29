@@ -1,0 +1,54 @@
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: tidal-control-plane
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" "tidal-control-plane") | nindent 4 }}
+value: {{ .Values.priorityClasses.tidalControlPlane | int64 }}
+globalDefault: false
+preemptionPolicy: PreemptLowerPriority
+description: TidalAgent control-plane services (higher than agent pods, lower than inference).
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: inference
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" "inference") | nindent 4 }}
+value: {{ .Values.priorityClasses.inference | int64 }}
+globalDefault: false
+preemptionPolicy: PreemptLowerPriority
+description: TidalAgent inference workloads (contract 01a §10).
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: training
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" "training") | nindent 4 }}
+value: {{ .Values.priorityClasses.training | int64 }}
+globalDefault: false
+preemptionPolicy: PreemptLowerPriority
+description: TidalAgent training workloads (contract 01a §10).
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: tidal-agent
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" "tidal-agent") | nindent 4 }}
+value: {{ .Values.priorityClasses.tidalAgent | int64 }}
+globalDefault: false
+preemptionPolicy: PreemptLowerPriority
+description: TidalAgent sandboxed agent pods (preemptible).
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: tidal-agent-spot
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" "tidal-agent-spot") | nindent 4 }}
+value: {{ .Values.priorityClasses.tidalAgentSpot | int64 }}
+globalDefault: false
+preemptionPolicy: Never
+description: Optional low-value agent tasks that never preempt others.

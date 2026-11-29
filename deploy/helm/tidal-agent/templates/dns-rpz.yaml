@@ -1,0 +1,38 @@
+{{- $rpz := .Values.dnsRpz | default dict }}
+{{- if dig "enabled" true $rpz }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tidal-dns-rpz
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "tidal.labels" (dict "root" $ "name" "tidal-dns-rpz") | nindent 4 }}
+data:
+  Corefile: |
+    # L4: internal resolver only.  External names are answered NXDOMAIN by
+    # RPZ, DoH/DoT are blocked at the network layer, and there is no
+    # forwarder to a public resolver.
+    .:53 {
+        errors
+        health :8080
+        ready :8181
+        prometheus :9153
+        cache 30
+        rpz tidal-rpz {
+            fallthrough false
+        }
+        forward . /etc/coredns/internal-resolvers
+        loop
+        reload
+        loadbalance
+    }
+  rpz.db: |
+    ; Block well-known model / package / telemetry phone-home domains.
+    api.openai.com CNAME .
+    huggingface.co CNAME .
+    pypi.org CNAME .
+    files.pythonhosted.org CNAME .
+    registry.npmjs.org CNAME .
+    sentry.io CNAME .
+    dns.google CNAME .
+{{- end }}
