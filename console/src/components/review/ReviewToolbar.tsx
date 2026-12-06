@@ -1,14 +1,12 @@
 import { Button, Checkbox, Input, Select, Typography } from 'antd';
 import { ReloadOutlined, SearchOutlined } from '@ant-design/icons';
 import {
-  REVIEW_STATE_META,
-  RISK_META,
   SECONDARY_TEXT_COLOR,
   type ReviewSort,
   type ReviewStateFilter,
   type RiskLevel,
 } from '../../api/reviewTypes';
-import { t } from '../../i18n';
+import { localizedMeta, t } from '../../i18n';
 
 export interface ReviewToolbarProps {
   state: ReviewStateFilter;
@@ -27,25 +25,25 @@ export interface ReviewToolbarProps {
   onRefresh: () => void;
 }
 
-const STATE_OPTIONS: { value: ReviewStateFilter; label: string }[] = [
-  { value: 'pending', label: REVIEW_STATE_META.pending.label },
-  { value: 'adopted', label: REVIEW_STATE_META.adopted.label },
-  { value: 'adopted_edited', label: REVIEW_STATE_META.adopted_edited.label },
-  { value: 'rejected', label: REVIEW_STATE_META.rejected.label },
-  { value: 'all', label: t('review.filter.allStates') },
-];
+const STATE_OPTIONS: { value: ReviewStateFilter; label: string }[] = localizedMeta([
+  { value: 'pending', label: 'reviewState.pending.label' },
+  { value: 'adopted', label: 'reviewState.adopted.label' },
+  { value: 'adopted_edited', label: 'reviewState.adopted_edited.label' },
+  { value: 'rejected', label: 'reviewState.rejected.label' },
+  { value: 'all', label: 'review.filter.allStates' },
+]);
 
-const RISK_OPTIONS = [
-  { value: 'all', label: t('review.filter.allRisk') },
-  { value: 'high', label: RISK_META.high.label },
-  { value: 'medium', label: RISK_META.medium.label },
-  { value: 'low', label: RISK_META.low.label },
-];
+const RISK_OPTIONS = localizedMeta([
+  { value: 'all', label: 'review.filter.allRisk' },
+  { value: 'high', label: 'reviewRisk.high.label' },
+  { value: 'medium', label: 'reviewRisk.medium.label' },
+  { value: 'low', label: 'reviewRisk.low.label' },
+]);
 
-const SORT_OPTIONS: { value: ReviewSort; label: string }[] = [
-  { value: 'risk', label: t('review.sort.risk') },
-  { value: 'created', label: t('review.sort.created') },
-];
+const SORT_OPTIONS: { value: ReviewSort; label: string }[] = localizedMeta([
+  { value: 'risk', label: 'review.sort.risk' },
+  { value: 'created', label: 'review.sort.created' },
+]);
 
 /** 审核命令栏：筛选、搜索、全选与批量采纳保持在同一视觉层级。 */
 export function ReviewToolbar({

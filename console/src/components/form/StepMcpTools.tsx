@@ -57,7 +57,9 @@ export function StepMcpTools({ onBack, onNext }: StepMcpToolsProps) {
     const meta = catalog.find((candidate) => candidate.id === item.connector_id);
     return {
       value: item.connector_id,
-      label: meta ? `${meta.name}（${item.allowed_tools.length} 个工具）` : item.connector_id,
+      label: meta
+        ? t('wizard.mcpToolCount', { name: meta.name, n: item.allowed_tools.length })
+        : item.connector_id,
     };
   });
 

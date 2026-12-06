@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { Layout, theme } from 'antd';
 import { Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/useAuth';
-import { t } from '../../i18n';
+import { t, useLocale } from '../../i18n';
 import { ErrorBoundary } from '../common/ErrorBoundary';
 import { SideNav } from './SideNav';
 import { TopBar } from './TopBar';
 
 export function AppLayout() {
   const [collapsed, setCollapsed] = useState(false);
+  useLocale();
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const { token } = theme.useToken();

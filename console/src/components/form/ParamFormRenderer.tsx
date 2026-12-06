@@ -3,7 +3,7 @@ import { Collapse, Form, Input, InputNumber, Select, Switch, Typography } from '
 import type { Rule } from 'antd/es/form';
 import type { NamePath } from 'antd/es/form/interface';
 import type { TemplateParamField, TemplateParamSchema } from '../../api/types';
-import { t } from '../../i18n';
+import { t, tEnum } from '../../i18n';
 import { FileField } from './fields/FileField';
 import { JsonFallbackField } from './fields/JsonFallbackField';
 
@@ -146,7 +146,7 @@ function controlElement(field: TemplateParamField, label: string, disabled: bool
       <Select
         disabled={disabled}
         allowClear
-        options={field.enum.map((option) => ({ value: option, label: option }))}
+        options={field.enum.map((option) => ({ value: option, label: tEnum(option) }))}
       />
     );
   }

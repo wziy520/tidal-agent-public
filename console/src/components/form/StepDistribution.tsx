@@ -68,7 +68,7 @@ function GitPushFields() {
           <Switch />
         </Form.Item>
         <Form.Item name="distribution_mr_title" label={t('wizard.distributionMrTitle')} style={{ minWidth: 300 }}>
-          <Input placeholder="TidalAgent 结果分发" autoComplete="off" />
+          <Input placeholder={t('wizard.distributionPlaceholder')} autoComplete="off" />
         </Form.Item>
       </Space>
     </>

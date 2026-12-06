@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { ApiError, resolveApiUrl } from './client';
 
 /** `/api/v1/openapi.json` 是原始 OpenAPI 文档（不走业务信封）。 */
@@ -31,18 +32,18 @@ export async function fetchOpenApiSpec(): Promise<OpenApiSpec> {
       headers: { Accept: 'application/json' },
     });
   } catch {
-    throw new ApiError('NetworkError', '无法获取 OpenAPI 文档，请检查网络', 0);
+    throw new ApiError('NetworkError', t('errors.noOpenapiNetwork'), 0);
   }
   if (!response.ok) {
     throw new ApiError(
       'OpenApiError',
-      `OpenAPI 文档加载失败（HTTP ${response.status}）`,
+      t('errors.openapiHttp', { status: response.status }),
       response.status,
     );
   }
   const raw: unknown = await response.json().catch(() => null);
   if (!isOpenApiSpec(raw)) {
-    throw new ApiError('InvalidResponse', 'OpenAPI 文档格式不合法', 502);
+    throw new ApiError('InvalidResponse', t('errors.openapiInvalid'), 502);
   }
   return raw;
 }

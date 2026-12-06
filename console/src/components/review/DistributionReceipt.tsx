@@ -5,17 +5,17 @@ import type {
   ReviewItem,
 } from '../../api/reviewTypes';
 import { SECONDARY_TEXT_COLOR } from '../../api/reviewTypes';
-import { t } from '../../i18n';
+import { localizedMeta, t } from '../../i18n';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 
-const STATE_META: Record<string, { label: string; fg: string; bg: string }> = {
-  delivered: { label: '已送达', fg: '#237804', bg: '#f6ffed' },
-  conflict_mr: { label: '已建 MR', fg: '#0550ae', bg: '#f0f7ff' },
-  failed: { label: '分发失败', fg: '#a8071a', bg: '#fff1f0' },
-  pending: { label: '待分发', fg: '#595959', bg: '#fafafa' },
-  distributing: { label: '分发中', fg: '#ad4e00', bg: '#fff7e6' },
-};
+const STATE_META: Record<string, { label: string; fg: string; bg: string }> = localizedMeta({
+  delivered: { label: 'distributionState.delivered.label', fg: '#237804', bg: '#f6ffed' },
+  conflict_mr: { label: 'distributionState.conflict_mr.label', fg: '#0550ae', bg: '#f0f7ff' },
+  failed: { label: 'distributionState.failed.label', fg: '#a8071a', bg: '#fff1f0' },
+  pending: { label: 'distributionState.pending.label', fg: '#595959', bg: '#fafafa' },
+  distributing: { label: 'distributionState.distributing.label', fg: '#ad4e00', bg: '#fff7e6' },
+});
 
 export function targetLabel(target: ReviewDistributionTarget | null | undefined): string {
   if (!target) return t('review.distribution.unknown');

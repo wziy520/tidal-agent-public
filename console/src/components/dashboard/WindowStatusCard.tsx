@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Card, Space, Statistic, Typography } from 'antd';
 import type { WindowState } from '../../api/types';
-import { t } from '../../i18n';
+import { localizedMap, t } from '../../i18n';
 import { formatDateTime, formatDuration } from '../../utils/datetime';
 import { MetaTag } from '../common/MetaTag';
 
@@ -10,11 +10,11 @@ export interface WindowStatusCardProps {
   loading?: boolean;
 }
 
-const STATE_LABEL: Record<WindowState['state'], string> = {
-  OPEN: t('dashboard.window.open'),
-  CLOSED: t('dashboard.window.closed'),
-  DRAINING: t('dashboard.window.draining'),
-};
+const STATE_LABEL: Record<WindowState['state'], string> = localizedMap({
+  OPEN: 'dashboard.window.open',
+  CLOSED: 'dashboard.window.closed',
+  DRAINING: 'dashboard.window.draining',
+});
 
 const STATE_TONE: Record<WindowState['state'], 'success' | 'neutral' | 'warning'> = {
   OPEN: 'success',
@@ -22,23 +22,23 @@ const STATE_TONE: Record<WindowState['state'], 'success' | 'neutral' | 'warning'
   DRAINING: 'warning',
 };
 
-const OVERRIDE_LABEL: Record<WindowState['override'], string> = {
-  auto: t('dashboard.window.override.auto'),
-  force_open: t('dashboard.window.override.force_open'),
-  force_closed: t('dashboard.window.override.force_closed'),
-};
+const OVERRIDE_LABEL: Record<WindowState['override'], string> = localizedMap({
+  auto: 'dashboard.window.override.auto',
+  force_open: 'dashboard.window.override.force_open',
+  force_closed: 'dashboard.window.override.force_closed',
+});
 
-const STAGE_LABEL: Record<WindowState['state'], string> = {
-  OPEN: t('dashboard.window.stage.open'),
-  DRAINING: t('dashboard.window.stage.draining'),
-  CLOSED: t('dashboard.window.stage.closed'),
-};
+const STAGE_LABEL: Record<WindowState['state'], string> = localizedMap({
+  OPEN: 'dashboard.window.stage.open',
+  DRAINING: 'dashboard.window.stage.draining',
+  CLOSED: 'dashboard.window.stage.closed',
+});
 
-const ADMISSION_LABEL: Record<WindowState['state'], string> = {
-  OPEN: t('dashboard.window.admit.open'),
-  DRAINING: t('dashboard.window.admit.draining'),
+const ADMISSION_LABEL: Record<WindowState['state'], string> = localizedMap({
+  OPEN: 'dashboard.window.admit.open',
+  DRAINING: 'dashboard.window.admit.draining',
   CLOSED: t('dashboard.window.admit.closed'),
-};
+});
 
 const STAGES: WindowState['state'][] = ['OPEN', 'DRAINING', 'CLOSED'];
 

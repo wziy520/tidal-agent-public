@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Card, Space, Typography } from 'antd';
-import { t } from '../../i18n';
+import { localizedMap, t } from '../../i18n';
 import { formatPercent, safeRatio } from '../../utils/format';
 import { MetaTag } from '../common/MetaTag';
 import { CHART_COLORS } from '../../styles/tokens';
@@ -10,15 +10,15 @@ export interface MarginBarsProps {
   thresholds: Record<string, number>;
 }
 
-const SIGNAL_LABEL: Record<string, string> = {
-  ttft: t('dashboard.margins.ttft'),
-  tpot: t('dashboard.margins.tpot'),
-  queue_depth: t('dashboard.margins.queue_depth'),
-  kv_cache: t('dashboard.margins.kv_cache'),
-  cpu: t('dashboard.margins.cpu'),
-  mem: t('dashboard.margins.mem'),
-  psi: t('dashboard.margins.psi'),
-};
+const SIGNAL_LABEL: Record<string, string> = localizedMap({
+  ttft: 'dashboard.margins.ttft',
+  tpot: 'dashboard.margins.tpot',
+  queue_depth: 'dashboard.margins.queue_depth',
+  kv_cache: 'dashboard.margins.kv_cache',
+  cpu: 'dashboard.margins.cpu',
+  mem: 'dashboard.margins.mem',
+  psi: 'dashboard.margins.psi',
+});
 
 function marginColor(value: number, threshold: number): string {
   if (value >= threshold) return CHART_COLORS.secondary;

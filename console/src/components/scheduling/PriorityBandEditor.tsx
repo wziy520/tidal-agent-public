@@ -100,7 +100,7 @@ export function PriorityBandEditor({ bands, onChange, disabled = false }: Priori
               <Tag color="blue">#{index + 1}</Tag>
               <Input
                 data-testid="band-name"
-                aria-label={`${band.name || `Band ${index + 1}`} 名称`}
+                aria-label={t('scheduling.band.nameAria', { name: band.name || `Band ${index + 1}` })}
                 value={band.name}
                 onChange={(event) => updateBand(index, { name: event.target.value })}
                 placeholder={t('scheduling.bands.name')}
@@ -108,7 +108,7 @@ export function PriorityBandEditor({ bands, onChange, disabled = false }: Priori
                 disabled={disabled}
               />
               <InputNumber
-                aria-label={`${band.name || `Band ${index + 1}`} 权重`}
+                aria-label={t('scheduling.band.weightAria', { name: band.name || `Band ${index + 1}` })}
                 value={band.weight}
                 min={0}
                 step={1}
@@ -118,7 +118,7 @@ export function PriorityBandEditor({ bands, onChange, disabled = false }: Priori
               />
               <Select
                 allowClear
-                aria-label={`${band.name || `Band ${index + 1}`} 任务类型匹配`}
+                aria-label={t('scheduling.band.taskTypeAria', { name: band.name || `Band ${index + 1}` })}
                 placeholder={t('scheduling.bands.taskType')}
                 value={band.match.task_type}
                 options={TASK_TYPE_OPTIONS}
@@ -129,7 +129,7 @@ export function PriorityBandEditor({ bands, onChange, disabled = false }: Priori
                 disabled={disabled}
               />
               <Input
-                aria-label={`${band.name || `Band ${index + 1}`} BU 匹配`}
+                aria-label={t('scheduling.band.buAria', { name: band.name || `Band ${index + 1}` })}
                 value={band.match.bu ?? ''}
                 onChange={(event) =>
                   updateBand(index, { match: { bu: event.target.value || undefined } })
@@ -139,7 +139,7 @@ export function PriorityBandEditor({ bands, onChange, disabled = false }: Priori
                 disabled={disabled}
               />
               <InputNumber
-                aria-label={`${band.name || `Band ${index + 1}`} 最低优先级`}
+                aria-label={t('scheduling.band.priorityAria', { name: band.name || `Band ${index + 1}` })}
                 value={band.match.priority_min}
                 min={0}
                 max={100}
@@ -155,7 +155,7 @@ export function PriorityBandEditor({ bands, onChange, disabled = false }: Priori
               <Space size={2}>
                 <Switch
                   size="small"
-                  aria-label={`${band.name || `Band ${index + 1}`} 可抢占低 band`}
+                  aria-label={t('scheduling.band.preemptAria', { name: band.name || `Band ${index + 1}` })}
                   checked={band.preempt_lower}
                   onChange={(checked) => updateBand(index, { preempt_lower: checked })}
                   disabled={disabled}

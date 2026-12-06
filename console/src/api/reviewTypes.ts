@@ -1,3 +1,4 @@
+import { localizedMeta, t } from '../i18n';
 import type { TaskEvent, TaskType } from './types';
 
 /**
@@ -128,11 +129,11 @@ export const RISK_ORDER: Record<RiskLevel, number> = { high: 0, medium: 1, low: 
  * 风险徽标配色：前景/背景对均 ≥ 4.5:1（WCAG AA）。
  * 不使用 antd 浅色 Tag 预设（中/低风险仅 3.3:1）。
  */
-export const RISK_META: Record<RiskLevel, { label: string; fg: string; bg: string }> = {
-  high: { label: '高风险', fg: '#a8071a', bg: '#fff1f0' },
-  medium: { label: '中风险', fg: '#ad4e00', bg: '#fff7e6' },
-  low: { label: '低风险', fg: '#237804', bg: '#f6ffed' },
-};
+export const RISK_META: Record<RiskLevel, { label: string; fg: string; bg: string }> = localizedMeta({
+  high: { label: 'reviewRisk.high.label', fg: '#a8071a', bg: '#fff1f0' },
+  medium: { label: 'reviewRisk.medium.label', fg: '#ad4e00', bg: '#fff7e6' },
+  low: { label: 'reviewRisk.low.label', fg: '#237804', bg: '#f6ffed' },
+});
 
 /** 驳回按钮前景色（白底 5.57:1，替代 antd danger 的 3.27:1）。 */
 export const DANGER_TEXT_COLOR = '#cf1322';
@@ -140,12 +141,12 @@ export const DANGER_TEXT_COLOR = '#cf1322';
 /** 审核页次级文本（白底 7.0:1，替代 colorTextSecondary 的 3.31:1）。 */
 export const SECONDARY_TEXT_COLOR = '#595959';
 
-export const REVIEW_STATE_META: Record<ReviewState, { label: string; color: string }> = {
-  pending: { label: '待审核', color: 'blue' },
-  adopted: { label: '已采纳', color: 'success' },
-  rejected: { label: '已驳回', color: 'default' },
-  adopted_edited: { label: '修改后采纳', color: 'purple' },
-};
+export const REVIEW_STATE_META: Record<ReviewState, { label: string; color: string }> = localizedMeta({
+  pending: { label: 'reviewState.pending.label', color: 'blue' },
+  adopted: { label: 'reviewState.adopted.label', color: 'success' },
+  rejected: { label: 'reviewState.rejected.label', color: 'default' },
+  adopted_edited: { label: 'reviewState.adopted_edited.label', color: 'purple' },
+});
 
 /**
  * Defensive lookup for review_state coming from a newer backend.
@@ -161,7 +162,7 @@ export function reviewStateMeta(state: string | null | undefined): {
   if (state && state in REVIEW_STATE_META) {
     return REVIEW_STATE_META[state as ReviewState];
   }
-  return { label: state ? `未知状态：${state}` : '待审核', color: 'default' };
+  return { label: state ? t('reviewState.unknown', { state }) : t('reviewState.pending.label'), color: 'default' };
 }
 
 /** 风险优先（high→medium→low）或以产物时间倒序；纯函数便于测试。 */

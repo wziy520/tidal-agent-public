@@ -31,7 +31,7 @@ export function TaskTypeDefaultEditor({
             <Space style={{ width: '100%', justifyContent: 'space-between' }}>
               <Typography.Text>{TASK_TYPE_META[taskType].label}</Typography.Text>
               <Select
-                aria-label={`${taskType} 默认 Band`}
+                aria-label={t('scheduling.mapping.defaultBandAria', { type: taskType })}
                 value={value[taskType] ?? 0}
                 options={options}
                 onChange={(index) => onChange({ ...value, [taskType]: index })}
@@ -82,14 +82,14 @@ export function BuWeightEditor({ rows, onChange, disabled = false }: BuWeightEdi
         {rows.map((row, index) => (
           <Space key={`${index}-${row.bu}`} style={{ width: '100%' }}>
             <Input
-              aria-label={`BU ${row.bu || index + 1} 名称`}
+              aria-label={t('scheduling.bu.nameAria', { name: String(row.bu || index + 1) })}
               value={row.bu}
               onChange={(event) => updateRow(index, { bu: event.target.value })}
               placeholder={t('scheduling.bu.key')}
               disabled={disabled}
             />
             <InputNumber
-              aria-label={`BU ${row.bu || index + 1} 权重`}
+              aria-label={t('scheduling.bu.weightAria', { name: String(row.bu || index + 1) })}
               value={row.weight}
               min={0}
               step={0.1}
@@ -100,7 +100,7 @@ export function BuWeightEditor({ rows, onChange, disabled = false }: BuWeightEdi
             <Button
               type="text"
               danger
-              aria-label={`删除 BU ${row.bu || index + 1}`}
+              aria-label={t('scheduling.bu.removeAria', { name: String(row.bu || index + 1) })}
               icon={<DeleteOutlined />}
               onClick={() => onChange(rows.filter((_row, current) => current !== index))}
               disabled={disabled}

@@ -1,3 +1,4 @@
+import { localizedMeta } from '../i18n';
 /**
  * 契约镜像（绑定 01a-domain-contract.md §1/§2/§9）。
  * 后端 DTO 字段保持 snake_case；日期一律 ISO 8601 字符串。
@@ -223,33 +224,33 @@ export interface StateMeta {
   hint: string;
 }
 
-export const STATE_META: Record<TaskState, StateMeta> = {
-  DRAFT: { label: '草稿', color: 'default', terminal: false, order: 0, hint: '尚未提交入队' },
-  QUEUED: { label: '排队中', color: 'gold', terminal: false, order: 1, hint: '等待潮汐窗口与准入' },
-  ADMITTED: { label: '已准入', color: 'blue', terminal: false, order: 2, hint: '已获得调度名额' },
-  RUNNING: { label: '运行中', color: 'processing', terminal: false, order: 3, hint: '正在执行，按步骤检查点' },
-  CHECKPOINTED: { label: '已检查点', color: 'cyan', terminal: false, order: 4, hint: '状态已快照，可安全恢复' },
-  PREEMPTED: { label: '被抢占', color: 'volcano', terminal: false, order: 5, hint: '为推理让路，将重新排队' },
-  SUCCEEDED: { label: '成功', color: 'success', terminal: true, order: 6, hint: '产物已就绪' },
-  FAILED: { label: '失败', color: 'error', terminal: true, order: 7, hint: '可查看日志并手动重试' },
-  CANCELLED: { label: '已取消', color: 'default', terminal: true, order: 8, hint: '由用户或管理员取消' },
-  EXPIRED: { label: '已过期', color: 'warning', terminal: true, order: 9, hint: '超过截止时间，可延期重排' },
-};
+export const STATE_META: Record<TaskState, StateMeta> = localizedMeta({
+  DRAFT: { label: 'state.DRAFT.label', color: 'default', terminal: false, order: 0, hint: 'state.DRAFT.hint' },
+  QUEUED: { label: 'state.QUEUED.label', color: 'gold', terminal: false, order: 1, hint: 'state.QUEUED.hint' },
+  ADMITTED: { label: 'state.ADMITTED.label', color: 'blue', terminal: false, order: 2, hint: 'state.ADMITTED.hint' },
+  RUNNING: { label: 'state.RUNNING.label', color: 'processing', terminal: false, order: 3, hint: 'state.RUNNING.hint' },
+  CHECKPOINTED: { label: 'state.CHECKPOINTED.label', color: 'cyan', terminal: false, order: 4, hint: 'state.CHECKPOINTED.hint' },
+  PREEMPTED: { label: 'state.PREEMPTED.label', color: 'volcano', terminal: false, order: 5, hint: 'state.PREEMPTED.hint' },
+  SUCCEEDED: { label: 'state.SUCCEEDED.label', color: 'success', terminal: true, order: 6, hint: 'state.SUCCEEDED.hint' },
+  FAILED: { label: 'state.FAILED.label', color: 'error', terminal: true, order: 7, hint: 'state.FAILED.hint' },
+  CANCELLED: { label: 'state.CANCELLED.label', color: 'default', terminal: true, order: 8, hint: 'state.CANCELLED.hint' },
+  EXPIRED: { label: 'state.EXPIRED.label', color: 'warning', terminal: true, order: 9, hint: 'state.EXPIRED.hint' },
+});
 
-export const TASK_TYPE_META: Record<TaskType, { label: string; description: string }> = {
-  code_dev: { label: '代码开发', description: '批量改代码、补测试、修类型，产出可审阅补丁' },
-  code_eval: { label: '代码评测', description: '跑评测集、对比基线、输出指标报告' },
-  review: { label: '评审', description: '按规则集审查代码或文档，输出问题清单' },
-  doc: { label: '文档处理', description: '文档结构化、周报汇总、巡检与一致性检查' },
-  data: { label: '数据处理', description: '取数、清洗、报表生成与异常标注' },
-};
+export const TASK_TYPE_META: Record<TaskType, { label: string; description: string }> = localizedMeta({
+  code_dev: { label: 'taskType.code_dev.label', description: 'taskType.code_dev.description' },
+  code_eval: { label: 'taskType.code_eval.label', description: 'taskType.code_eval.description' },
+  review: { label: 'taskType.review.label', description: 'taskType.review.description' },
+  doc: { label: 'taskType.doc.label', description: 'taskType.doc.description' },
+  data: { label: 'taskType.data.label', description: 'taskType.data.description' },
+});
 
-export const ROLE_META: Record<Role, { label: string }> = {
-  employee: { label: '员工' },
-  'tenant-admin': { label: '租户管理员' },
-  'platform-admin': { label: '平台管理员' },
-  auditor: { label: '审计员' },
-};
+export const ROLE_META: Record<Role, { label: string }> = localizedMeta({
+  employee: { label: 'role.employee' },
+  'tenant-admin': { label: 'role.tenant-admin' },
+  'platform-admin': { label: 'role.platform-admin' },
+  auditor: { label: 'role.auditor' },
+});
 
 /* ------------------------------------------------------------------ */
 /* §13 结果分发与凭据模型（01a-domain-contract §13.1 逐字段镜像）        */
@@ -371,58 +372,58 @@ export interface SettlementEvent {
 /* §13 状态元数据（集中维护，组件禁止散落 switch）                       */
 /* ------------------------------------------------------------------ */
 
-export const CREDENTIAL_PURPOSE_META: Record<CredentialPurpose, { label: string; hint: string }> = {
-  git_push: { label: 'Git 推送', hint: '推送补丁或创建 MR，非快进时建 MR 回退' },
-  git_clone: { label: 'Git 克隆', hint: '只读克隆仓库，最小仓库 scope' },
-  mcp: { label: 'MCP 服务', hint: 'MCP server 访问凭据，服务端代理注入' },
-  file_sync: { label: '文件同步', hint: '同步到用户空间前缀' },
-  webhook: { label: 'Webhook', hint: '任务事件回调，仅白名单域名' },
-};
+export const CREDENTIAL_PURPOSE_META: Record<CredentialPurpose, { label: string; hint: string }> = localizedMeta({
+  git_push: { label: 'credentialPurpose.git_push.label', hint: 'credentialPurpose.git_push.hint' },
+  git_clone: { label: 'credentialPurpose.git_clone.label', hint: 'credentialPurpose.git_clone.hint' },
+  mcp: { label: 'credentialPurpose.mcp.label', hint: 'credentialPurpose.mcp.hint' },
+  file_sync: { label: 'credentialPurpose.file_sync.label', hint: 'credentialPurpose.file_sync.hint' },
+  webhook: { label: 'credentialPurpose.webhook.label', hint: 'credentialPurpose.webhook.hint' },
+});
 
-export const CREDENTIAL_STATUS_META: Record<CredentialStatus, { label: string; color: string }> = {
-  active: { label: '生效中', color: 'success' },
-  revoked: { label: '已吊销', color: 'default' },
-  expired: { label: '已过期', color: 'warning' },
-};
+export const CREDENTIAL_STATUS_META: Record<CredentialStatus, { label: string; color: string }> = localizedMeta({
+  active: { label: 'credentialStatus.active.label', color: 'success' },
+  revoked: { label: 'credentialStatus.revoked.label', color: 'default' },
+  expired: { label: 'credentialStatus.expired.label', color: 'warning' },
+});
 
-export const DISTRIBUTION_KIND_META: Record<DistributionKind, { label: string }> = {
-  git_push: { label: 'Git 推送' },
-  file_sync: { label: '文件同步' },
-  webhook: { label: 'Webhook' },
-  console: { label: '控制台' },
-};
+export const DISTRIBUTION_KIND_META: Record<DistributionKind, { label: string }> = localizedMeta({
+  git_push: { label: 'distributionKind.git_push.label' },
+  file_sync: { label: 'distributionKind.file_sync.label' },
+  webhook: { label: 'distributionKind.webhook.label' },
+  console: { label: 'distributionKind.console.label' },
+});
 
 export const DISTRIBUTION_STATE_META: Record<
   DistributionState,
   { label: string; color: string; timelineColor: string; hint: string }
-> = {
-  pending: { label: '待分发', color: 'default', timelineColor: 'gray', hint: '等待任务终态后由 distributor 执行' },
-  distributing: { label: '分发中', color: 'processing', timelineColor: 'blue', hint: '服务端代理正在执行' },
-  delivered: { label: '已送达', color: 'success', timelineColor: 'green', hint: '结果已写入目标' },
-  failed: { label: '分发失败', color: 'error', timelineColor: 'red', hint: '可重试，最多 3 次' },
+> = localizedMeta({
+  pending: { label: 'distributionState.pending.label', color: 'default', timelineColor: 'gray', hint: 'distributionState.pending.hint' },
+  distributing: { label: 'distributionState.distributing.label', color: 'processing', timelineColor: 'blue', hint: 'distributionState.distributing.hint' },
+  delivered: { label: 'distributionState.delivered.label', color: 'success', timelineColor: 'green', hint: 'distributionState.delivered.hint' },
+  failed: { label: 'distributionState.failed.label', color: 'error', timelineColor: 'red', hint: 'distributionState.failed.hint' },
   conflict_mr: {
-    label: '冲突（已建 MR）',
+    label: 'distributionState.conflict_mr.label',
     color: 'warning',
     timelineColor: 'orange',
-    hint: '非快进冲突已回退为合并请求，绝不 force-push',
+    hint: 'distributionState.conflict_mr.hint',
   },
-};
+});
 
 export const SETTLEMENT_STATE_META: Record<
   SettlementState,
   { label: string; color: string; timelineColor: string }
-> = {
-  pending: { label: '待确认', color: 'gold', timelineColor: 'gray' },
-  confirmed: { label: '已确认', color: 'blue', timelineColor: 'blue' },
-  settled: { label: '已结算', color: 'success', timelineColor: 'green' },
-  disputed: { label: '有争议', color: 'error', timelineColor: 'red' },
-};
+> = localizedMeta({
+  pending: { label: 'settlementState.pending.label', color: 'gold', timelineColor: 'gray' },
+  confirmed: { label: 'settlementState.confirmed.label', color: 'blue', timelineColor: 'blue' },
+  settled: { label: 'settlementState.settled.label', color: 'success', timelineColor: 'green' },
+  disputed: { label: 'settlementState.disputed.label', color: 'error', timelineColor: 'red' },
+});
 
-export const NOTIFICATION_CHANNEL_META: Record<NotificationChannel, { label: string }> = {
-  im: { label: 'IM 即时消息' },
-  email: { label: '邮件' },
-  inapp: { label: '站内信' },
-};
+export const NOTIFICATION_CHANNEL_META: Record<NotificationChannel, { label: string }> = localizedMeta({
+  im: { label: 'notificationChannel.im.label' },
+  email: { label: 'notificationChannel.email.label' },
+  inapp: { label: 'notificationChannel.inapp.label' },
+});
 
 export const NOTIFICATION_CHANNELS: readonly NotificationChannel[] = ['im', 'email', 'inapp'];
 
@@ -431,16 +432,16 @@ export interface NotificationEventOption {
   label: string;
 }
 
-export const NOTIFICATION_EVENTS: readonly NotificationEventOption[] = [
-  { value: 'task.succeeded', label: '任务成功' },
-  { value: 'task.failed', label: '任务失败' },
-  { value: 'task.preempted', label: '任务被抢占' },
-  { value: 'distribution.delivered', label: '分发完成' },
-  { value: 'distribution.failed', label: '分发失败' },
-  { value: 'settlement.confirmed', label: '结算确认' },
-  { value: 'settlement.disputed', label: '结算争议' },
-  { value: 'credential.expiring', label: '凭据即将过期' },
-];
+export const NOTIFICATION_EVENTS: readonly NotificationEventOption[] = localizedMeta([
+  { value: 'task.succeeded', label: 'notificationEvent.task.succeeded.label' },
+  { value: 'task.failed', label: 'notificationEvent.task.failed.label' },
+  { value: 'task.preempted', label: 'notificationEvent.task.preempted.label' },
+  { value: 'distribution.delivered', label: 'notificationEvent.distribution.delivered.label' },
+  { value: 'distribution.failed', label: 'notificationEvent.distribution.failed.label' },
+  { value: 'settlement.confirmed', label: 'notificationEvent.settlement.confirmed.label' },
+  { value: 'settlement.disputed', label: 'notificationEvent.settlement.disputed.label' },
+  { value: 'credential.expiring', label: 'notificationEvent.credential.expiring.label' },
+]);
 
 /* ------------------------------------------------------------------ */
 /* Session（auth）                                                     */
@@ -781,44 +782,44 @@ export interface ConnectorToolsResponse {
   tool_count?: number;
 }
 
-export const MCP_CATEGORY_META: Record<McpCategory, { label: string; color: string }> = {
-  code: { label: '代码与交付', color: 'blue' },
-  collaboration: { label: '协同与知识', color: 'geekblue' },
-  data: { label: '数据与观测', color: 'cyan' },
-  business: { label: '业务系统', color: 'purple' },
-  infrastructure: { label: '平台基础', color: 'green' },
-};
+export const MCP_CATEGORY_META: Record<McpCategory, { label: string; color: string }> = localizedMeta({
+  code: { label: 'mcpCategory.code.label', color: 'blue' },
+  collaboration: { label: 'mcpCategory.collaboration.label', color: 'geekblue' },
+  data: { label: 'mcpCategory.data.label', color: 'cyan' },
+  business: { label: 'mcpCategory.business.label', color: 'purple' },
+  infrastructure: { label: 'mcpCategory.infrastructure.label', color: 'green' },
+});
 
-export const MCP_AUTH_META: Record<McpAuthModel, { label: string; hint: string }> = {
-  U1: { label: 'U1 用户委托', hint: 'OAuth2 授权码 / RFC 8693 token exchange，权限随人走' },
-  U2: { label: 'U2 服务身份', hint: 'client_credentials 平台级只读，不带个人数据' },
-  U3: { label: 'U3 静态令牌', hint: 'PAT / API key，Vault 信封加密并按 (uid, host) 绑定' },
-  U4: { label: 'U4 mTLS', hint: '集群内双向证书 + SPIFFE，仅作传输层认证' },
-};
+export const MCP_AUTH_META: Record<McpAuthModel, { label: string; hint: string }> = localizedMeta({
+  U1: { label: 'mcpAuth.U1.label', hint: 'mcpAuth.U1.hint' },
+  U2: { label: 'mcpAuth.U2.label', hint: 'mcpAuth.U2.hint' },
+  U3: { label: 'mcpAuth.U3.label', hint: 'mcpAuth.U3.hint' },
+  U4: { label: 'mcpAuth.U4.label', hint: 'mcpAuth.U4.hint' },
+});
 
-export const MCP_PRIORITY_META: Record<McpPriority, { label: string; color: string }> = {
+export const MCP_PRIORITY_META: Record<McpPriority, { label: string; color: string }> = localizedMeta({
   P0: { label: 'P0', color: 'red' },
   P1: { label: 'P1', color: 'orange' },
   P2: { label: 'P2', color: 'default' },
-};
+});
 
-export const MCP_SENSITIVITY_META: Record<McpSensitivity, { label: string; color: string }> = {
-  public: { label: '公开', color: 'green' },
-  internal: { label: '内部', color: 'blue' },
-  confidential: { label: '机密', color: 'volcano' },
-};
+export const MCP_SENSITIVITY_META: Record<McpSensitivity, { label: string; color: string }> = localizedMeta({
+  public: { label: 'mcpSensitivity.public.label', color: 'green' },
+  internal: { label: 'mcpSensitivity.internal.label', color: 'blue' },
+  confidential: { label: 'mcpSensitivity.confidential.label', color: 'volcano' },
+});
 
-export const MCP_TOOL_LEVEL_META: Record<McpToolLevel, { label: string; color: string; hint: string }> = {
-  L1: { label: 'L1 只读', color: 'green', hint: '只读工具自动放行' },
-  L2: { label: 'L2 写入', color: 'orange', hint: '写入需二次确认与审批令牌' },
-  L3: { label: 'L3 特权', color: 'red', hint: '特权操作默认关闭，需双人审批' },
-};
+export const MCP_TOOL_LEVEL_META: Record<McpToolLevel, { label: string; color: string; hint: string }> = localizedMeta({
+  L1: { label: 'mcpToolLevel.L1.label', color: 'green', hint: 'mcpToolLevel.L1.hint' },
+  L2: { label: 'mcpToolLevel.L2.label', color: 'orange', hint: 'mcpToolLevel.L2.hint' },
+  L3: { label: 'mcpToolLevel.L3.label', color: 'red', hint: 'mcpToolLevel.L3.hint' },
+});
 
-export const TOOL_PIN_META: Record<ToolPinnedStatus, { label: string; color: string; hint: string }> = {
-  ACTIVE: { label: '已钉住', color: 'success', hint: 'tool_uid 与审批快照一致' },
-  PENDING: { label: '待审批', color: 'warning', hint: '首次发现不自动批准，调用将返回 TOOL_NOT_APPROVED' },
-  CHANGED: { label: '哈希变更', color: 'error', hint: '上游 schema 漂移，需管理员重新审批' },
-};
+export const TOOL_PIN_META: Record<ToolPinnedStatus, { label: string; color: string; hint: string }> = localizedMeta({
+  ACTIVE: { label: 'toolPin.ACTIVE.label', color: 'success', hint: 'toolPin.ACTIVE.hint' },
+  PENDING: { label: 'toolPin.PENDING.label', color: 'warning', hint: 'toolPin.PENDING.hint' },
+  CHANGED: { label: 'toolPin.CHANGED.label', color: 'error', hint: 'toolPin.CHANGED.hint' },
+});
 
 /* ------------------------------------------------------------------ */
 /* E6 PAT 个人访问令牌（11-user-selfservice §2）                        */
@@ -843,15 +844,15 @@ export const PAT_SCOPES: readonly PatScope[] = [
   'pats:manage',
 ];
 
-export const PAT_SCOPE_META: Record<PatScope, { label: string; hint: string }> = {
-  'tasks:read': { label: '任务只读', hint: '查询任务、事件、日志与产物' },
-  'tasks:write': { label: '任务读写', hint: '提交、取消任务并读取结果' },
-  'credentials:read': { label: '凭据只读', hint: '列出本人 vault 凭据元数据' },
-  'credentials:write': { label: '凭据管理', hint: '注册与吊销本人 vault 凭据' },
-  'mcp:configure': { label: 'MCP 配置', hint: '管理本人 MCP 连接器配置' },
-  'settlements:read': { label: '结算只读', hint: '查看租户结算单（需相应角色）' },
-  'pats:manage': { label: 'PAT 管理', hint: '创建、列出与吊销个人访问令牌' },
-};
+export const PAT_SCOPE_META: Record<PatScope, { label: string; hint: string }> = localizedMeta({
+  'tasks:read': { label: 'patScope.tasks:read.label', hint: 'patScope.tasks:read.hint' },
+  'tasks:write': { label: 'patScope.tasks:write.label', hint: 'patScope.tasks:write.hint' },
+  'credentials:read': { label: 'patScope.credentials:read.label', hint: 'patScope.credentials:read.hint' },
+  'credentials:write': { label: 'patScope.credentials:write.label', hint: 'patScope.credentials:write.hint' },
+  'mcp:configure': { label: 'patScope.mcp:configure.label', hint: 'patScope.mcp:configure.hint' },
+  'settlements:read': { label: 'patScope.settlements:read.label', hint: 'patScope.settlements:read.hint' },
+  'pats:manage': { label: 'patScope.pats:manage.label', hint: 'patScope.pats:manage.hint' },
+});
 
 export type PatStatus = 'active' | 'expired' | 'revoked';
 
@@ -880,11 +881,11 @@ export interface PersonalAccessTokenIssue {
   pat: PersonalAccessToken;
 }
 
-export const PAT_STATUS_META: Record<PatStatus, { label: string; color: string }> = {
-  active: { label: '生效中', color: 'success' },
-  expired: { label: '已过期', color: 'warning' },
-  revoked: { label: '已吊销', color: 'default' },
-};
+export const PAT_STATUS_META: Record<PatStatus, { label: string; color: string }> = localizedMeta({
+  active: { label: 'patStatus.active.label', color: 'success' },
+  expired: { label: 'patStatus.expired.label', color: 'warning' },
+  revoked: { label: 'patStatus.revoked.label', color: 'default' },
+});
 
 export function patStatus(pat: PersonalAccessToken, now: number = Date.now()): PatStatus {
   if (pat.revoked) return 'revoked';
@@ -981,8 +982,8 @@ export interface IsolationAuditEntry {
 export const ISOLATION_RESULT_META: Record<
   IsolationAuditResult,
   { label: string; color: string; hint: string }
-> = {
-  delivered: { label: '已送达', color: 'success', hint: 'owner 绑定与存储前缀均校验通过' },
-  failed: { label: '分发失败', color: 'error', hint: '分发执行失败，需结合 owner 绑定状态排查' },
-  blocked: { label: '已拦截', color: 'warning', hint: '跨 owner 前缀或越权访问被拒绝' },
-};
+> = localizedMeta({
+  delivered: { label: 'isolationResult.delivered.label', color: 'success', hint: 'isolationResult.delivered.hint' },
+  failed: { label: 'isolationResult.failed.label', color: 'error', hint: 'isolationResult.failed.hint' },
+  blocked: { label: 'isolationResult.blocked.label', color: 'warning', hint: 'isolationResult.blocked.hint' },
+});

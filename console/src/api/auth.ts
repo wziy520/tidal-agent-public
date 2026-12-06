@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { requestEnvelope, refreshSession } from './client';
 import { toLoginResponse, toSessionUser } from './sessionDto';
 import type {
@@ -19,14 +20,14 @@ export async function devLogin(username: string, role?: Role): Promise<LoginResp
     body: JSON.stringify(role ? { uid: username, role } : { uid: username }),
     skipAuthRefresh: true,
   });
-  if (!envelope.data) throw new Error('登录响应缺少令牌');
+  if (!envelope.data) throw new Error(t('errors.loginNoToken'));
   return toLoginResponse(envelope.data);
 }
 
 /** 当前会话用户（Cookie 或 Bearer 均可）。 */
 export async function getMe(): Promise<SessionUser> {
   const envelope = await requestEnvelope<SessionUserDto>('/auth/me');
-  if (!envelope.data) throw new Error('会话响应为空');
+  if (!envelope.data) throw new Error(t('errors.sessionEmpty'));
   return toSessionUser(envelope.data);
 }
 

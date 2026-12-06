@@ -8,21 +8,21 @@ import type {
   IsolationVerifiedFilter,
 } from '../api/distributions';
 import { useIsolationAudit } from '../hooks/useScheduling';
-import { t } from '../i18n';
+import { localizedMeta, t } from '../i18n';
 
-const RESULT_OPTIONS: Array<{ value: IsolationResultFilter; label: string }> = [
-  { value: 'all', label: t('isolation.allResults') },
+const RESULT_OPTIONS: Array<{ value: IsolationResultFilter; label: string }> = localizedMeta([
+  { value: 'all', label: 'isolation.allResults' },
   ...(Object.keys(ISOLATION_RESULT_META) as IsolationAuditResult[]).map((result) => ({
     value: result,
     label: ISOLATION_RESULT_META[result].label,
   })),
-];
+]);
 
-const VERIFIED_OPTIONS: Array<{ value: IsolationVerifiedFilter; label: string }> = [
-  { value: 'all', label: t('isolation.allVerified') },
-  { value: 'true', label: t('isolation.verifiedOnly') },
-  { value: 'false', label: t('isolation.failedOnly') },
-];
+const VERIFIED_OPTIONS: Array<{ value: IsolationVerifiedFilter; label: string }> = localizedMeta([
+  { value: 'all', label: 'isolation.allVerified' },
+  { value: 'true', label: 'isolation.verifiedOnly' },
+  { value: 'false', label: 'isolation.failedOnly' },
+]);
 
 export default function IsolationAuditPage() {
   const [ownerInput, setOwnerInput] = useState('');

@@ -11,7 +11,7 @@ import {
   Typography,
 } from 'antd';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
-import { t } from '../../i18n';
+import { localizedMeta, t } from '../../i18n';
 import {
   VOLUME_LIMITS,
   clampVolumeValue,
@@ -34,33 +34,33 @@ interface NumericFieldMeta {
   step: number;
 }
 
-const NUMERIC_FIELDS: NumericFieldMeta[] = [
+const NUMERIC_FIELDS: NumericFieldMeta[] = localizedMeta([
   {
     field: 'global_concurrency_cap',
-    label: t('scheduling.volume.globalCap'),
+    label: 'scheduling.volume.globalCap',
     step: 100,
   },
   {
     field: 'admission_rate_per_cycle',
-    label: t('scheduling.volume.admissionRate'),
+    label: 'scheduling.volume.admissionRate',
     step: 10,
   },
   {
     field: 'cycle_interval_s',
-    label: t('scheduling.volume.cycleInterval'),
+    label: 'scheduling.volume.cycleInterval',
     step: 1,
   },
   {
     field: 'density_cap_per_node',
-    label: t('scheduling.volume.densityCap'),
+    label: 'scheduling.volume.densityCap',
     step: 1,
   },
   {
     field: 'batch_max',
-    label: t('scheduling.volume.batchMax'),
+    label: 'scheduling.volume.batchMax',
     step: 50,
   },
-];
+]);
 
 export function VolumeControlPanel({ value, onChange, disabled = false }: VolumeControlPanelProps) {
   const setField = (field: VolumeNumericField, next: number): void => {
@@ -98,13 +98,13 @@ export function VolumeControlPanel({ value, onChange, disabled = false }: Volume
                   value={value[field]}
                   onChange={(next) => setField(field, next)}
                   disabled={disabled}
-                  ariaLabelForHandle={`${label}滑杆`}
+                  ariaLabelForHandle={t('scheduling.volume.sliderAria', { label })}
                   tooltip={{ formatter: (next) => (typeof next === 'number' ? next : '') }}
                 />
               </Col>
               <Col xs={24} md={5}>
                 <InputNumber
-                  aria-label={`${label}输入`}
+                  aria-label={t('scheduling.volume.inputAria', { label })}
                   min={limits.min}
                   max={limits.max}
                   step={step}
@@ -143,7 +143,7 @@ export function VolumeControlPanel({ value, onChange, disabled = false }: Volume
         {value.overrides.map((row, index) => (
           <Space key={`${index}-${row.tenant}`} wrap>
             <Input
-              aria-label={`租户覆写 ${index + 1} 租户`}
+              aria-label={t('scheduling.volume.overrideTenantAria', { n: index + 1 })}
               value={row.tenant}
               placeholder={t('scheduling.volume.tenant')}
               onChange={(event) => updateOverride(index, { tenant: event.target.value })}
@@ -151,7 +151,7 @@ export function VolumeControlPanel({ value, onChange, disabled = false }: Volume
               style={{ width: 180 }}
             />
             <InputNumber
-              aria-label={`租户覆写 ${index + 1} 最大并发`}
+              aria-label={t('scheduling.volume.overrideConcurrentAria', { n: index + 1 })}
               value={row.max_concurrent}
               min={0}
               onChange={(next) => updateOverride(index, { max_concurrent: next ?? 0 })}
@@ -159,7 +159,7 @@ export function VolumeControlPanel({ value, onChange, disabled = false }: Volume
               style={{ width: 120 }}
             />
             <InputNumber
-              aria-label={`租户覆写 ${index + 1} 速率`}
+              aria-label={t('scheduling.volume.overrideRateAria', { n: index + 1 })}
               value={row.rate}
               min={0}
               onChange={(next) => updateOverride(index, { rate: next ?? 0 })}

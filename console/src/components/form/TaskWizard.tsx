@@ -25,7 +25,7 @@ import type {
 } from '../../api/types';
 import * as workflowsApi from '../../api/workflows';
 import { useIdempotencyKey } from '../../hooks/useIdempotencyKey';
-import { t } from '../../i18n';
+import { localizedMeta, t } from '../../i18n';
 import { defaultDeadlineFrom } from '../../utils/datetime';
 import { buildDistributionTarget, distributionFieldNames } from './distributionTarget';
 import { buildMcpToolCalls } from './mcpToolCalls';
@@ -50,12 +50,12 @@ interface ValidateErrorInfo {
 }
 
 type SubmitMode = 'template' | 'workflow';
-const CLEARANCE_OPTIONS: { value: ClearanceLevel; label: string }[] = [
-  { value: 'L1', label: 'L1 公开' },
-  { value: 'L2', label: 'L2 内部（默认）' },
-  { value: 'L3', label: 'L3 机密（需独立审核人）' },
-  { value: 'L4', label: 'L4 绝密（禁止导出）' },
-];
+const CLEARANCE_OPTIONS: { value: ClearanceLevel; label: string }[] = localizedMeta([
+  { value: 'L1', label: 'wizard.clearance.L1' },
+  { value: 'L2', label: 'wizard.clearance.L2' },
+  { value: 'L3', label: 'wizard.clearance.L3' },
+  { value: 'L4', label: 'wizard.clearance.L4' },
+]);
 
 function workflowToTemplate(entry: WorkflowCatalogEntry): Template {
   const sensitivity: Template['sensitivity'] =
@@ -70,7 +70,7 @@ function workflowToTemplate(entry: WorkflowCatalogEntry): Template {
     task_type: entry.task_type,
     version: `v${entry.version}`,
     group: 'platform',
-    description: `${entry.step_count} 个步骤 · 密级 ${entry.clearance}`,
+    description: t('wizard.workflowSummary', { n: entry.step_count, clearance: entry.clearance }),
     roles: [],
     zero_code: false,
     params_schema: entry.params_schema,
@@ -228,7 +228,7 @@ export function TaskWizard({ templates, initialTaskType, submitting, onSubmit }:
     }
     if (current === 1 && submitMode === 'workflow') {
       if (!selectedWorkflow) {
-        setSubmitError('请选择要提交的工作流');
+        setSubmitError(t('wizard.workflowRequired'));
         return;
       }
       setSubmitError(null);
@@ -407,8 +407,8 @@ export function TaskWizard({ templates, initialTaskType, submitting, onSubmit }:
                 value={submitMode}
                 onChange={(mode) => switchMode(mode)}
                 options={[
-                  { value: 'template', label: '模板' },
-                  { value: 'workflow', label: '工作流目录（135）' },
+                  { value: 'template', label: t('wizard.sourceTemplate') },
+                  { value: 'workflow', label: t('wizard.sourceWorkflow') },
                 ]}
                 style={{ marginBottom: 16 }}
               />
@@ -427,27 +427,27 @@ export function TaskWizard({ templates, initialTaskType, submitting, onSubmit }:
                 <div>
                   <Form.Item
                     name="workflow_id"
-                    label="工作流"
+                    label={t('wizard.workflow')}
                     rules={[
                       {
                         required: submitMode === 'workflow',
-                        message: '请选择工作流',
+                        message: t('wizard.workflowRequired'),
                       },
                     ]}
-                    extra="工作流的 params_schema 即提交参数契约；提交后按该定义执行。"
+                    extra={t('wizard.workflowExtra')}
                   >
                     <Select
                       showSearch
-                      aria-label="工作流"
+                      aria-label={t('wizard.workflow')}
                       loading={workflowLoading}
                       placeholder={
-                        workflowLoading ? '正在加载工作流目录…' : '选择工作流'
+                        workflowLoading ? t('wizard.workflowLoading') : t('wizard.workflowPlaceholder')
                       }
                       options={workflowOptions(workflows, taskType)}
                       optionFilterProp="label"
                       onChange={(value) => handleWorkflowPicked(String(value))}
                       notFoundContent={
-                        workflowLoading ? null : '当前任务类型没有可用的工作流'
+                        workflowLoading ? null : t('wizard.workflowEmpty')
                       }
                     />
                   </Form.Item>
@@ -463,26 +463,27 @@ export function TaskWizard({ templates, initialTaskType, submitting, onSubmit }:
                           </Typography.Text>
                           <Tag color="blue">{selectedWorkflow.clearance}</Tag>
                           <Tag>{selectedWorkflow.task_type}</Tag>
-                          <Tag>{selectedWorkflow.step_count} 步</Tag>
+                          <Tag>{t('wizard.workflowStepsTag', { n: selectedWorkflow.step_count })}</Tag>
                         </Space>
                       }
-                      description={`${selectedWorkflow.title}；分发：${
-                        selectedWorkflow.distribution_kinds.join('、') || '—'
-                      }`}
+                      description={t('wizard.workflowDistribution', {
+                        title: selectedWorkflow.title,
+                        distribution: selectedWorkflow.distribution_kinds.join(', ') || '—',
+                      })}
                     />
                   ) : null}
                   <Form.Item
                     name="data_level"
-                    label="任务密级（只能上调，不能低于工作流密级）"
+                    label={t('wizard.clearanceLabel')}
                   >
-                    <Select allowClear options={CLEARANCE_OPTIONS} placeholder="继承工作流密级" />
+                    <Select allowClear options={CLEARANCE_OPTIONS} placeholder={t('wizard.clearancePlaceholder')} />
                   </Form.Item>
                   <Form.Item
                     name="reviewer_uid"
-                    label="独立审核人（L3/L4 必填且不能是本人）"
-                    extra="高密级任务由该审核人在自主审核工作台决策。"
+                    label={t('wizard.reviewerLabel')}
+                    extra={t('wizard.reviewerExtra')}
                   >
-                    <Input placeholder="审核人 uid" maxLength={128} />
+                    <Input placeholder={t('wizard.reviewerPlaceholder')} maxLength={128} />
                   </Form.Item>
                 </div>
               )}

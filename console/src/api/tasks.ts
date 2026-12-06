@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { TaskFiltersValue } from '../components/tasks/TaskFilters';
 import {
   ApiError,
@@ -97,7 +98,7 @@ export async function requestArtifactUrl(id: string, artifact: Artifact): Promis
   const envelope = await requestEnvelope<{ url: string }>(
     `/tasks/${encodeURIComponent(id)}/artifacts/sign?path=${encodeURIComponent(artifact.path)}`,
   );
-  if (!envelope.data?.url) throw new Error('签名下载地址为空');
+  if (!envelope.data?.url) throw new Error(t('errors.signedUrlEmpty'));
   return envelope.data.url;
 }
 
@@ -108,7 +109,7 @@ export async function uploadFile(file: File): Promise<string> {
     method: 'POST',
     body: form,
   });
-  if (!envelope.data?.uri) throw new Error('上传响应缺少 uri');
+  if (!envelope.data?.uri) throw new Error(t('errors.uploadNoUri'));
   return envelope.data.uri;
 }
 

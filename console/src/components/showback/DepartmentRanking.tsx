@@ -18,7 +18,7 @@ function hours(value: number): string {
   return `${value.toFixed(1)} ${t('showback.kpi.unitHours')}`;
 }
 
-const columns: TableColumnsType<DepartmentShowback> = [
+const columns = (): TableColumnsType<DepartmentShowback> => [
   {
     title: t('showback.departments.rank'),
     key: 'rank',
@@ -88,7 +88,7 @@ export function DepartmentRanking({ departments, loading = false }: DepartmentRa
             rowKey="department"
             size="small"
             pagination={false}
-            columns={columns}
+            columns={columns()}
             dataSource={rows}
             scroll={{ x: 720 }}
           />

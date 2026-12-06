@@ -1,11 +1,10 @@
 import { Button, Form, Input, Select, Space, Typography } from 'antd';
 import {
   PAT_SCOPES,
-  PAT_SCOPE_META,
   type PatScope,
   type PersonalAccessTokenCreate,
 } from '../../api/types';
-import { t } from '../../i18n';
+import { localizedMeta, t } from '../../i18n';
 
 export interface PatCreateFormProps {
   submitting?: boolean;
@@ -18,19 +17,20 @@ interface PatFormValues {
   expires_in_days: number;
 }
 
-const SCOPE_OPTIONS = PAT_SCOPES.map((scope) => ({
-  value: scope,
-  label: `${PAT_SCOPE_META[scope].label} · ${scope}`,
-}));
-
-const EXPIRY_OPTIONS = [7, 30, 90, 365].map((days) => ({
-  value: days,
-  label: t(`apiKeys.expiry.${days}`),
-}));
+const EXPIRY_OPTIONS = localizedMeta(
+  [7, 30, 90, 365].map((days) => ({
+    value: days,
+    label: `apiKeys.expiry.${days}`,
+  })),
+);
 
 /** 创建 PAT：名称 + 最小权限 scope 多选 + 有效期。 */
 export function PatCreateForm({ submitting = false, onSubmit }: PatCreateFormProps) {
   const [form] = Form.useForm<PatFormValues>();
+  const scopeOptions = PAT_SCOPES.map((scope) => ({
+    value: scope,
+    label: `${t(`patScope.${scope}.label`)} · ${scope}`,
+  }));
 
   const handleFinish = async (values: PatFormValues): Promise<void> => {
     try {
@@ -87,7 +87,7 @@ export function PatCreateForm({ submitting = false, onSubmit }: PatCreateFormPro
           },
         ]}
       >
-        <Select mode="multiple" options={SCOPE_OPTIONS} optionFilterProp="label" />
+        <Select mode="multiple" options={scopeOptions} optionFilterProp="label" />
       </Form.Item>
 
       <Button type="primary" htmlType="submit" loading={submitting}>

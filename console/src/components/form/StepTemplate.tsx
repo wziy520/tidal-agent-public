@@ -1,6 +1,6 @@
 import { Card, Space, Tag, Typography } from 'antd';
 import type { TaskType, Template } from '../../api/types';
-import { t } from '../../i18n';
+import { localizedMap, t, tEnum } from '../../i18n';
 
 export interface StepTemplateProps {
   templates: Template[];
@@ -9,11 +9,11 @@ export interface StepTemplateProps {
   onChange: (template: Template) => void;
 }
 
-const GROUP_LABELS: Record<Template['group'], string> = {
-  platform: t('template.group.platform'),
-  team: t('template.group.team'),
-  personal: t('template.group.personal'),
-};
+const GROUP_LABELS: Record<Template['group'], string> = localizedMap({
+  platform: 'template.group.platform',
+  team: 'template.group.team',
+  personal: 'template.group.personal',
+});
 
 const GROUP_ORDER: Template['group'][] = ['platform', 'team', 'personal'];
 
@@ -81,7 +81,7 @@ export function StepTemplate({ templates, taskType, value, onChange }: StepTempl
                         {template.description}
                       </Typography.Paragraph>
                       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                        {t('template.roles', { roles: template.roles.join('、') || t('template.genericRole') })}
+                        {t('template.roles', { roles: template.roles.map(tEnum).join(t('common.listSeparator')) || t('template.genericRole') })}
                       </Typography.Text>
                       <div style={{ fontSize: 12, marginTop: 4 }}>
                         {t('template.artifacts', { artifacts: template.artifacts.length > 0 ? template.artifacts.join('、') : '—' })}

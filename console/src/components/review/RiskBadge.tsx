@@ -1,11 +1,6 @@
 import { Tag, Tooltip } from 'antd';
 import { RISK_META, type RiskLevel } from '../../api/reviewTypes';
-
-const RISK_HINT: Record<RiskLevel, string> = {
-  high: '高风险：涉及核心链路或安全边界，建议人工逐行复核',
-  medium: '中风险：存在行为变化，需确认影响面',
-  low: '低风险：增量小、可自动校验',
-};
+import { t } from '../../i18n';
 
 export interface RiskBadgeProps {
   level: RiskLevel;
@@ -15,7 +10,7 @@ export interface RiskBadgeProps {
 export function RiskBadge({ level }: RiskBadgeProps) {
   const meta = RISK_META[level];
   return (
-    <Tooltip title={RISK_HINT[level]}>
+    <Tooltip title={t(`reviewRisk.${level}.detail`)}>
       <Tag
         data-testid={`risk-badge-${level}`}
         style={{

@@ -187,11 +187,18 @@
 }
 
 .login-auth {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 40px 28px;
   background-color: #072b33;
+}
+
+.login-lang {
+  position: absolute;
+  top: 16px;
+  right: 20px;
 }
 
 .login-card {

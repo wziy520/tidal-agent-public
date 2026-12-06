@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { apiGet, apiPatch, apiPost, requestEnvelope } from './client';
 
 /** 周期订阅（14 个周期故事的 CRUD + cron 触发）。 */
@@ -78,7 +79,7 @@ export async function remove(id: string): Promise<{ id: string; deleted: boolean
     `/subscriptions/${encodeURIComponent(id)}`,
     { method: 'DELETE' },
   );
-  if (!envelope.data) throw new Error('删除订阅失败');
+  if (!envelope.data) throw new Error(t('errors.deleteSubscriptionFailed'));
   return envelope.data;
 }
 

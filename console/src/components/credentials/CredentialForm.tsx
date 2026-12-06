@@ -5,7 +5,7 @@ import {
   type CredentialCreate,
   type CredentialPurpose,
 } from '../../api/types';
-import { t } from '../../i18n';
+import { localizedMeta, t } from '../../i18n';
 
 export interface CredentialFormProps {
   submitting?: boolean;
@@ -23,12 +23,12 @@ interface CredentialFormValues {
 
 const HOST_PATTERN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i;
 
-const TTL_OPTIONS = [
-  { value: 3_600, label: t('credentials.ttl.hour') },
-  { value: 86_400, label: t('credentials.ttl.day') },
-  { value: 604_800, label: t('credentials.ttl.week') },
-  { value: 2_592_000, label: t('credentials.ttl.month') },
-];
+const TTL_OPTIONS = localizedMeta([
+  { value: 3_600, label: 'credentials.ttl.hour' },
+  { value: 86_400, label: 'credentials.ttl.day' },
+  { value: 604_800, label: 'credentials.ttl.week' },
+  { value: 2_592_000, label: 'credentials.ttl.month' },
+]);
 
 function trimmed(value: string | undefined): string | undefined {
   const next = value?.trim();

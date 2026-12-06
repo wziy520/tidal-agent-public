@@ -45,7 +45,7 @@ export function AdoptionTrendChart({ data, loading = false }: AdoptionTrendChart
           <div
             className="chart-shell"
             role="img"
-            aria-label={`${t('showback.trend.title')}：${from} 至 ${to}`}
+            aria-label={t('showback.trend.ariaRange', { title: t('showback.trend.title'), from, to })}
             data-testid="adoption-trend-canvas"
           >
             <Line {...config} />

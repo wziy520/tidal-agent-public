@@ -1,11 +1,12 @@
 import { Alert, Space, Tabs, Typography } from 'antd';
 import { Link } from 'react-router-dom';
-import { t } from '../../i18n';
+import { t, useLocale } from '../../i18n';
 import { CopyButton } from '../common/CopyButton';
 
-const CURL_EXAMPLE = [
+function curlExample(): string {
+  return [
   'export TIDAL_API="https://tidal.example.com/api/v1"',
-  'export TIDAL_PAT="pat_xxx"  # 在控制台 /settings/api-keys 创建',
+  t('apiDocs.sample.pat'),
   '',
   'curl -sS -X POST "$TIDAL_API/tasks" \\',
   '  -H "Authorization: Bearer $TIDAL_PAT" \\',
@@ -13,33 +14,35 @@ const CURL_EXAMPLE = [
   '  -H "Idempotency-Key: $(uuidgen)" \\',
   "  -d '{",
   '    "task_type": "doc",',
-  '    "title": "夜间文档结构化",',
+  `    "title": "${t('apiDocs.sample.title')}",`,
   '    "params": {',
   '      "source_files": ["s3://team-docs/specs/prd.docx"],',
-  '      "doc_template": "结构化摘要"',
+  `      "doc_template": "${t('apiDocs.sample.docTemplate')}"`,
   '    },',
   '    "priority": 50',
   "  }'",
   '',
-  '# 轮询直到终态',
+  t('apiDocs.sample.poll'),
   'curl -sS "$TIDAL_API/tasks/$TASK_ID" -H "Authorization: Bearer $TIDAL_PAT"',
 ].join('\n');
+}
 
-const PYTHON_EXAMPLE = [
+function pythonExample(): string {
+  return [
   'import os',
   'import time',
   'import requests',
   '',
   'API = os.environ["TIDAL_API"]',
-  'PAT = os.environ["TIDAL_PAT"]  # 切勿硬编码或提交到仓库',
+  t('apiDocs.sample.noHardcode'),
   'headers = {"Authorization": f"Bearer {PAT}"}',
   '',
   'payload = {',
   '    "task_type": "doc",',
-  '    "title": "夜间文档结构化",',
+  `    "title": "${t('apiDocs.sample.title')}",`,
   '    "params": {',
   '        "source_files": ["s3://team-docs/specs/prd.docx"],',
-  '        "doc_template": "结构化摘要",',
+  `        "doc_template": "${t('apiDocs.sample.docTemplate')}",`,
   '    },',
   '    "priority": 50,',
   '}',
@@ -54,6 +57,7 @@ const PYTHON_EXAMPLE = [
   '    time.sleep(5)',
   'print(detail["state"], detail["result_uri"])',
 ].join('\n');
+}
 
 const MCP_CONFIG_EXAMPLE = JSON.stringify(
   {
@@ -99,6 +103,7 @@ function CodeSample({ code }: CodeSampleProps) {
 
 /** 「快速开始」：curl / Python / IDE MCP client 配置示例。 */
 export function QuickStart() {
+  useLocale();
   return (
     <Space direction="vertical" size={12} style={{ width: '100%' }}>
       <Alert
@@ -112,12 +117,12 @@ export function QuickStart() {
           {
             key: 'curl',
             label: t('apiDocs.tabCurl'),
-            children: <CodeSample code={CURL_EXAMPLE} />,
+            children: <CodeSample code={curlExample()} />,
           },
           {
             key: 'python',
             label: t('apiDocs.tabPython'),
-            children: <CodeSample code={PYTHON_EXAMPLE} />,
+            children: <CodeSample code={pythonExample()} />,
           },
           {
             key: 'mcp',

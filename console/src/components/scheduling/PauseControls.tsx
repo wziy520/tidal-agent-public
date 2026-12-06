@@ -90,7 +90,7 @@ export function PauseControls({
 
         <Space.Compact>
           <Input
-            aria-label="租户 ID"
+            aria-label={t('scheduling.pause.tenantIdAria')}
             value={tenant}
             placeholder={t('scheduling.pause.tenantPlaceholder')}
             onChange={(event) => setTenant(event.target.value)}

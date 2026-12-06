@@ -1,7 +1,7 @@
 import { Card, Segmented } from 'antd';
 import { DualAxes, type DualAxesConfig } from '@ant-design/plots';
 import type { ThroughputPoint } from '../../api/types';
-import { t } from '../../i18n';
+import { localizedMeta, t } from '../../i18n';
 import { formatTime } from '../../utils/datetime';
 import { EmptyState } from '../common/EmptyState';
 import { MetaTag } from '../common/MetaTag';
@@ -17,11 +17,11 @@ export interface ThroughputChartProps {
   realtime?: boolean;
 }
 
-const WINDOW_OPTIONS: { label: string; value: ThroughputWindow }[] = [
-  { label: t('dashboard.range.1h'), value: '1h' },
-  { label: t('dashboard.range.6h'), value: '6h' },
-  { label: t('dashboard.range.24h'), value: '24h' },
-];
+const WINDOW_OPTIONS: { label: string; value: ThroughputWindow }[] = localizedMeta([
+  { label: 'dashboard.range.1h', value: '1h' },
+  { label: 'dashboard.range.6h', value: '6h' },
+  { label: 'dashboard.range.24h', value: '24h' },
+]);
 
 function summaryOf(points: ThroughputPoint[], window: ThroughputWindow): string {
   if (points.length === 0) return t('dashboard.throughput.empty');

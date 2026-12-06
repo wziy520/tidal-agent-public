@@ -3,6 +3,6 @@ import { AuthContext, type AuthContextValue } from './AuthContext';
 
 export function useAuth(): AuthContextValue {
   const context = useContext(AuthContext);
-  if (!context) throw new Error('useAuth 必须在 <AuthProvider> 内使用');
+  if (!context) throw new Error('useAuth must be used inside <AuthProvider>');
   return context;
 }

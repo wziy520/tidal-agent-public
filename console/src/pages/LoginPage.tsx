@@ -11,7 +11,8 @@ import {
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth';
 import type { Role } from '../api/types';
-import { t } from '../i18n';
+import { t, useLocale } from '../i18n';
+import { LanguageSwitcher } from '../components/layout/LanguageSwitcher';
 
 interface LoginFormValues {
   username: string;
@@ -28,18 +29,18 @@ const QUICK_ACCOUNTS = [
 const FLOW_STEPS = [
   {
     icon: <ClockCircleOutlined />,
-    title: '夜间执行',
-    hint: '闲置算力在潮汐窗口批量跑任务',
+    titleKey: 'login.flow.night.title',
+    hintKey: 'login.flow.night.hint',
   },
   {
     icon: <AuditOutlined />,
-    title: '自主审核',
-    hint: '产物级卡片，风险优先，随时可审',
+    titleKey: 'login.flow.review.title',
+    hintKey: 'login.flow.review.hint',
   },
   {
     icon: <CheckCircleOutlined />,
-    title: '采纳反馈',
-    hint: '采纳触发分发，人时自评反哺 agent',
+    titleKey: 'login.flow.adopt.title',
+    hintKey: 'login.flow.adopt.hint',
   },
 ];
 
@@ -71,7 +72,15 @@ function TidalArt() {
           strokeOpacity="0.28"
           strokeWidth="1.2"
         />
-        <line x1="338" y1="18" x2="338" y2="132" stroke="#a5f3fc" strokeOpacity="0.32" strokeDasharray="3 5" />
+        <line
+          x1="338"
+          y1="18"
+          x2="338"
+          y2="132"
+          stroke="#a5f3fc"
+          strokeOpacity="0.32"
+          strokeDasharray="3 5"
+        />
         <circle cx="338" cy="88" r="5" fill="#a5f3fc" />
         <circle cx="338" cy="88" r="10" fill="none" stroke="#a5f3fc" strokeOpacity="0.32" />
         <text x="0" y="146" fill="#a9c9d1" fontSize="10">
@@ -84,14 +93,15 @@ function TidalArt() {
           08:00
         </text>
       </svg>
-      <figcaption className="login-tide__caption">潮汐窗口 · 夜间算力水位</figcaption>
+      <figcaption className="login-tide__caption">{t('login.tideCaption')}</figcaption>
     </figure>
   );
 }
 
 function BrandPanel() {
+  useLocale();
   return (
-    <section className="login-brand" data-testid="login-brand" aria-label="TidalAgent 品牌介绍">
+    <section className="login-brand" data-testid="login-brand" aria-label={t('login.brandAria')}>
       <header className="login-brand__head">
         <span className="login-brand__mark" aria-hidden="true">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
@@ -124,24 +134,23 @@ function BrandPanel() {
       </header>
 
       <div className="login-brand__body">
-        <p className="login-brand__eyebrow">全员 AI 生产力平台</p>
+        <p className="login-brand__eyebrow">{t('login.eyebrow')}</p>
         <h2 className="login-brand__headline">
-          让夜间的算力，
+          {t('login.headline')}
           <br />
-          变成清晨<em>可采纳的答案</em>。
+          {t('login.headlineLine2')}
+          <em>{t('login.headlineEm')}</em>
+          {t('login.headlineTail')}
         </h2>
-        <p className="login-brand__lead">
-          GPU 与 CPU 的闲置不再沉睡。TidalAgent 在潮汐窗口批量执行，你在自主审核工作台确认产物，
-          采纳后自动分发，并用一次轻量反馈校准下一轮产出。
-        </p>
+        <p className="login-brand__lead">{t('login.lead')}</p>
         <ul className="login-flow">
           {FLOW_STEPS.map((step) => (
-            <li key={step.title}>
+            <li key={step.titleKey}>
               <span className="login-flow__icon" aria-hidden="true">
                 {step.icon}
               </span>
-              <p className="login-flow__title">{step.title}</p>
-              <p className="login-flow__hint">{step.hint}</p>
+              <p className="login-flow__title">{t(step.titleKey)}</p>
+              <p className="login-flow__hint">{t(step.hintKey)}</p>
             </li>
           ))}
         </ul>
@@ -149,9 +158,9 @@ function BrandPanel() {
       </div>
 
       <ul className="login-brand__foot">
-        <li>数据不出域</li>
-        <li>企业级隔离 / ABAC / 审计</li>
-        <li>潮汐零边际成本</li>
+        <li>{t('login.foot.sovereignty')}</li>
+        <li>{t('login.foot.isolation')}</li>
+        <li>{t('login.foot.marginal')}</li>
       </ul>
     </section>
   );
@@ -168,6 +177,7 @@ export function safeReturnTo(raw: string | null): string {
 }
 
 export default function LoginPage() {
+  useLocale();
   const { login, user } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -201,14 +211,17 @@ export default function LoginPage() {
   return (
     <div className="login-screen">
       <a className="skip-link" href="#login-panel">
-        跳到登录
+        {t('login.skip')}
       </a>
       <BrandPanel />
       <section
         className="login-auth"
         style={{ backgroundColor: '#072b33' }}
-        aria-label="登录入口"
+        aria-label={t('login.sectionAria')}
       >
+        <div className="login-lang">
+          <LanguageSwitcher />
+        </div>
         <Card id="login-panel" className="login-card" variant="borderless">
           <h1 className="login-card__title">{t('login.title')}</h1>
           <p className="login-card__subtitle">{t('login.subtitle')}</p>

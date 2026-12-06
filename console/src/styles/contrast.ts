@@ -30,7 +30,7 @@ export function parseColor(input: string): Rgba {
   if (hexMatch) {
     const hex = expandHex(value);
     if (hex.length !== 6 && hex.length !== 8) {
-      throw new Error(`不支持的十六进制颜色：${input}`);
+      throw new Error(`Unsupported hex color: ${input}`);
     }
     const r = Number.parseInt(hex.slice(0, 2), 16);
     const g = Number.parseInt(hex.slice(2, 4), 16);
@@ -47,7 +47,7 @@ export function parseColor(input: string): Rgba {
       a: rgbMatch[4] === undefined ? 1 : Number(rgbMatch[4]),
     };
   }
-  throw new Error(`无法解析颜色：${input}`);
+  throw new Error(`Unable to parse color: ${input}`);
 }
 
 function composite(foreground: Rgba, background: Rgba): Rgba {
