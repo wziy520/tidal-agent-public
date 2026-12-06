@@ -66,7 +66,7 @@ class PolicyRuntime:
         # P2-10: version 0/None is the store's tombstone.  A deleted override
         # must roll back to the built-in default policy instead of pinning the
         # previous row forever.
-        if store_version == 0 and self._policy is not None:
+        if store_version == 0 and self._version > 0:
             self._policy = default_policy()
             self._version = 0
             logger.info("scheduling policy deleted; reverted to the default policy")

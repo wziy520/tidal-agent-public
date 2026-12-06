@@ -114,11 +114,15 @@ async def _build_runtime(  # pragma: no cover - wiring
     leader = SchedulerLeader(
         redis, key=settings.leader_key, ttl_s=settings.leader_ttl_s
     )
-    kueue = KueueReconciler(
-        CustomObjectsClusterQueueClient(),
-        settings,
-        lock=RedisCqLock(redis),
-        metrics=metrics,
+    kueue = (
+        KueueReconciler(
+            CustomObjectsClusterQueueClient(),
+            settings,
+            lock=RedisCqLock(redis),
+            metrics=metrics,
+        )
+        if settings.kueue_enabled
+        else None
     )
     status = QueueStatusService(
         queue, _redis_snapshot_store(redis), gate_store=gate_store, settings=settings

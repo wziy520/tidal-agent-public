@@ -34,6 +34,8 @@ x-app: &app
     TIDAL_MODEL_GATEWAY_URL: http://model-gateway:8004
     TIDAL_MCP_GATEWAY_URL: http://mcp-gateway:8005
     TIDAL_MGW_MOCK: "true"
+    # No live Kueue API in the local stack; QueueStatus still works.
+    TIDAL_KUEUE_ENABLED: "false"
     TIDAL_MGW_ALLOW_HTTP: "true"
     TIDAL_MGW_REDIS_URL: redis://redis:6379/0
     TIDAL_MGW_DEV_AUTH_SECRET: ${TIDAL_DEV_AUTH_SECRET:-dev-only-change-me}
@@ -376,7 +378,8 @@ services:
     working_dir: /app/console
     command: ["sh", "-c", "npm ci && npm run dev -- --host 0.0.0.0"]
     environment:
-      VITE_API_BASE: /api
+      VITE_API_BASE: /api/v1
+      VITE_PROXY_TARGET: http://apiserver:8000
     volumes:
       - ../../console:/app/console
       - console-modules:/app/console/node_modules
@@ -384,7 +387,7 @@ services:
     depends_on:
       apiserver: {condition: service_healthy}
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:5173 >/dev/null"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5173 >/dev/null"]
       interval: 5s
       timeout: 3s
       retries: 60

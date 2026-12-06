@@ -102,6 +102,10 @@ class TidalSettings(BaseSettings):
     capacity_source: Literal["config", "kubernetes"] = "config"
     capacity_tp8_node_count: int = Field(default=0, ge=0)
     tp8_gate_enabled: bool = False
+    # ClusterQueue reconciliation requires a live Kueue API.  Local compose
+    # stacks have no cluster, so dev turns this off instead of logging a
+    # traceback every scheduling tick.
+    kueue_enabled: bool = True
 
     # --- E1 organisation / policy / namespace pool (spec 10 §2.3) ----------
     # Production default is enforce (review iteration 2, Top6 #1).  ``shadow``

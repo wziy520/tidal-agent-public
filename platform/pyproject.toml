@@ -20,6 +20,7 @@ dependencies = [
     "cryptography>=43.0",
     "jsonschema>=4.20",
     "pyyaml>=6.0",
+    "python-multipart>=0.0.9",
 ]
 
 [dependency-groups]

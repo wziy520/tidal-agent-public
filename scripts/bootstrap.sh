@@ -243,7 +243,7 @@ else
   healthy=0
   for port in 8000 8001 8002 8003 8004 8005; do
     for _ in $(seq 1 60); do
-      if curl -fsS "http://localhost:$port/healthz" >/dev/null 2>&1; then
+      if curl -fsS --noproxy '*' "http://127.0.0.1:$port/healthz" >/dev/null 2>&1; then
         log "  :$port healthy"; healthy=$((healthy + 1)); break
       fi
       sleep 1
